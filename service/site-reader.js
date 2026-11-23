@@ -42,6 +42,19 @@ async function safeAddress(host) {
   return list[0];
 }
 
+// Turns a low-level network error code into a plain-language reason that is safe to show the user.
+function explain(code, host) {
+  const tail = " You can describe your business below instead.";
+  if (/^(CERT_|ERR_TLS|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO_VERIFY|HOSTNAME_MISMATCH|ERR_SSL|EPROTO)/.test(code) || /certificate|SSL|TLS/i.test(code))
+    return "I found " + host + " but could not make a secure connection to it (its security certificate was rejected or uses a setup I cannot negotiate)." + tail;
+  if (code === "ECONNRESET" || code === "EPIPE" || /socket hang up/i.test(code))
+    return host + " accepted my connection and then hung up. This usually means the site blocks automated visitors (a firewall or bot protection)." + tail;
+  if (code === "ECONNREFUSED") return host + " refused the connection. The site may be down or not accepting web traffic on this address." + tail;
+  if (code === "ETIMEDOUT" || code === "EHOSTUNREACH" || code === "ENETUNREACH") return "I could not reach " + host + " from this server (the connection timed out or the network route is blocked)." + tail;
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "I could not look up " + host + ". Check the spelling of the address." + tail;
+  return "I could not read " + host + " (network error: " + code + ")." + tail;
+}
+
 // One GET, no automatic redirects. Resolves { status, headers, body } (body capped).
 function get(u, addr) {
   return new Promise((resolve, reject) => {
@@ -56,8 +69,12 @@ function get(u, addr) {
       res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }));
       res.on("error", reject);
     });
-    req.on("timeout", () => req.destroy(new Error("The website took too long to answer")));
-    req.on("error", (e) => { console.error("site-reader:", u.hostname, e.code || e.message); reject(new Error("Could not read that website")); });
+    req.on("timeout", () => req.destroy(Object.assign(new Error("I waited " + TIMEOUT_MS / 1000 + " seconds but " + u.hostname + " did not answer. The site may be down, very slow, or set up to ignore automated visitors. Try again later, or describe your business instead."), { userMessage: true })));
+    req.on("error", (e) => {
+      if (e.userMessage) return reject(e); // already explained (e.g. the timeout)
+      console.error("site-reader:", u.hostname, e.code || e.message);
+      reject(new Error(explain(e.code || e.message, u.hostname)));
+    });
     req.end();
   });
 }
@@ -70,7 +87,10 @@ async function fetchPage(u) {
       let next; try { next = normalize(new URL(r.headers.location, u).href); } catch (e) { throw new Error("The website redirected somewhere unsupported"); }
       u = next; continue;
     }
-    if (r.status >= 400) throw new Error("The website answered with an error (" + r.status + ")");
+    if (r.status >= 400) {
+      const why = r.status === 403 || r.status === 401 || r.status === 429 ? "It is refusing automated visitors like me" : r.status === 404 ? "That page does not exist at this address" : r.status >= 500 ? "The site itself is having problems" : "The page was not available";
+      throw new Error(u.hostname + " answered with error " + r.status + ". " + why + ". You can describe your business below instead.");
+    }
     if (!/html|xml|text/i.test(String(r.headers["content-type"] || "text/html"))) throw new Error("That address is not a web page");
     return { url: u, html: r.body };
   }
