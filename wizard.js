@@ -168,6 +168,7 @@
     ".bt-panel{position:fixed;right:22px;top:70px;z-index:21;width:360px;max-width:calc(100vw - 24px);max-height:calc(100vh - 90px);display:flex;flex-direction:column;background:#fff;color:#1f2937;border:1px solid #b8c2cf;border-radius:12px;box-shadow:0 8px 28px rgba(15,23,42,.28);font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;overflow:hidden}" +
     ".bt-head{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#1e3a5f;color:#fff;font-weight:600}.bt-head svg{width:30px;height:30px;flex:none}.bt-head span{flex:1}.bt-head button{border:0;background:none;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:0 4px}" +
     ".bt-log{flex:1 1 auto;min-height:120px;overflow:auto;padding:8px 12px}.bt-form{padding:10px 12px;border-top:1px solid #e5e9f0;background:#f7f9fb}.bt-form label{display:block;font-size:12px;font-weight:600;color:#64748b;margin:0 0 3px}" +
+    ".bt-clear{margin-left:auto;margin-right:8px;font-size:12px;color:#fff;opacity:.85;text-decoration:underline;cursor:pointer}.bt-clear:hover{opacity:1}" +
     ".bt-row{display:flex;gap:6px;margin-bottom:8px}.bt-row input,.bt-form textarea{flex:1;min-width:0;font:inherit;padding:7px 9px;border:1px solid #c5cdd8;border-radius:6px;box-sizing:border-box}.bt-form textarea{width:100%;resize:vertical;margin-bottom:6px}.bt-row input:focus,.bt-form textarea:focus{outline:2px solid #1e3a5f33;border-color:#1e3a5f}" +
     ".bt-form button{font:inherit;font-size:13px;font-weight:500;padding:7px 12px;border-radius:6px;border:1px solid #b8c2cf;background:#fff;color:#1f2937;cursor:pointer}.bt-form button.pri{background:#1e3a5f;border-color:#1e3a5f;color:#fff}.bt-form button:disabled{opacity:.5;cursor:default}.bt-go{width:100%}" +
     ".wz-msg{background:#f0f4f9;border-radius:6px;padding:8px 10px;margin:6px 28px 6px 0;font-size:13px}.wz-msg.me{background:#1e3a5f;color:#fff;margin:6px 0 6px 28px}.wz-msg .pri{margin-top:6px;padding:4px 12px;font-size:13px}.wz-msg .wz-note{font-size:12px}" +
@@ -415,7 +416,7 @@
       if (botOpen && !pn) {
         if (f) f.remove();
         pn = document.createElement("div"); pn.className = "bt-panel"; pn.setAttribute("role", "dialog"); pn.setAttribute("aria-label", "Helper bot");
-        pn.innerHTML = "<div class='bt-head'>" + ICON + "<span>Helper bot</span><button type='button' data-b='close' aria-label='Close helper bot'>&times;</button></div>" +
+        pn.innerHTML = "<div class='bt-head'>" + ICON + "<span>Helper bot</span><a href='#' class='bt-clear' data-b='clear'>Clear chat</a><button type='button' data-b='close' aria-label='Close helper bot'>&times;</button></div>" +
           "<div class='bt-log' aria-live='polite'></div><div class='bt-form'><label for='bt-site'>Your website</label>" +
           "<div class='bt-row'><input id='bt-site' class='bt-site' type='text' inputmode='url' placeholder='yourcompany.com' autocomplete='url'><button type='button' class='pri' data-b='site'" + (reading ? " disabled" : "") + ">" + (reading ? "Reading&hellip;" : "Read it") + "</button></div>" +
           "<label for='bt-in'>Or describe your business</label><textarea id='bt-in' rows='2' class='bt-in' placeholder='e.g. We sell laptops and toner to schools. Veteran-owned.'></textarea>" +
@@ -427,6 +428,7 @@
         f.innerHTML = ICON + "<span>Helper bot</span>"; back.appendChild(f);
       }
     }
+    function botClear() { chat.length = 1; botLog(); } // keep only the greeting
     function botSay(m) { chat.push(m); botLog(); }
     function botSite() {
       var box = back.querySelector(".bt-site"), url = (box && box.value || "").trim(); if (!url || reading) return;
@@ -471,6 +473,7 @@
       var b = e.target.closest("[data-b]"); if (!b) return;
       var k = b.dataset.b;
       if (k === "ask") botAsk(); else if (k === "site") botSite(); else if (k === "apply") botApply(+b.dataset.m);
+      else if (k === "clear") { e.preventDefault(); botClear(); }
       else if (k === "open" || k === "close") { botOpen = k === "open"; botUi(); var i = back.querySelector(".bt-site"); if (botOpen && i) i.focus(); }
     });
     back.addEventListener("keydown", function (e) {

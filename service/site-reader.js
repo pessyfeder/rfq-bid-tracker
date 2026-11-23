@@ -57,7 +57,7 @@ function get(u, addr) {
       res.on("error", reject);
     });
     req.on("timeout", () => req.destroy(new Error("The website took too long to answer")));
-    req.on("error", () => reject(new Error("Could not read that website")));
+    req.on("error", (e) => { console.error("site-reader:", u.hostname, e.code || e.message); reject(new Error("Could not read that website")); });
     req.end();
   });
 }
