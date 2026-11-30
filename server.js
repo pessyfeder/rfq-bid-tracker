@@ -186,7 +186,7 @@ function failures(bySource) { // sources that failed (not merely skipped) and in
 // State codes that have an adapter, read from states/*.js (fetch-states.js is a script, so it cannot be required here).
 function stateCodes() {
   const dir = path.join(__dirname, "states"), out = new Set();
-  for (const f of fs.readdirSync(dir)) for (const m of fs.readFileSync(path.join(dir, f), "utf8").matchAll(/code:\s*"([A-Z]{2,8})"/g)) out.add(m[1]);
+  for (const f of fs.readdirSync(dir)) for (const m of fs.readFileSync(path.join(dir, f), "utf8").matchAll(/\bcode:\s*"([A-Z]{2,8})"/g)) out.add(m[1]);
   return out;
 }
 function failedStateCodes() {
