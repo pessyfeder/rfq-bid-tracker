@@ -39,3 +39,6 @@ dist/
 
 # SAM.gov fetch single-run lock
 sam-run.lock
+ai-cache.json.5400.tmp 
+rfq-bid-tracker.zip 
+server-3001.log 
