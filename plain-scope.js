@@ -73,12 +73,24 @@ function dlaScope(text) {
 
 const BOILER = /^(please see|see attachment|refer to|the government (intends|reserves)|this (is a )?(combined )?synopsis|all responsible|interested (parties|vendors)|responses? (are )?due|questions?\b)/i;
 
+// Split after . ! ? and a space, then rejoin where the dot was an abbreviation ("U.S.", "No.") or the next word is
+// lowercase. explore.html's brief() uses the same rule.
+const ABBR_END = /\b([A-Za-z]|Nos?|St|Ft|Mt|Dr|Mrs?|Ms|Jr|Sr|Inc|Co|Corp|Ltd|Ave|Blvd|Rd|Bldg|Dept|approx|vs)\. $/;
+function splitSentences(t) {
+  const out = [];
+  for (const p of t.split(/(?<=[.!?] )/)) {
+    if (out.length && (/^[a-z]/.test(p) || ABBR_END.test(out[out.length - 1]))) out[out.length - 1] += p;
+    else out.push(p);
+  }
+  return out;
+}
+
 function plainScope(text, max = 240) {
   const dla = dlaScope(text);
   if (dla) return dla;
   let t = fixSplitWords(clean(text));
   if (t.length < 60) return "";
-  const sentences = t.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || [t];
+  const sentences = splitSentences(t);
   const keep = [];
   let len = 0;
   for (let s of sentences) {
