@@ -505,7 +505,7 @@
   var hadState = false;
   try { hadState = !!sessionStorage.getItem(WZKEY); } catch (e) {}
   if (firstLoad) wzClear();
-  var showAll = /[?&]all=1/.test(location.search); // "Show all RFQ's" link on another page (home.js clears the filters)
+  var showAll = /[?&]all=1\b/.test(location.search); // "Show all RFQ's" link on another page (home.js clears the filters)
   if (showAll) wzClear();
   if (!showAll && (hadState || (firstLoad && !autoReload))) {
     document.body.classList.add("wz-open");

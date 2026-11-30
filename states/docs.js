@@ -66,13 +66,13 @@ function docType(label, url) {
   let file = ""; try { file = decodeURIComponent(new URL(url).pathname.split("/").pop() || ""); } catch { /* keep empty */ }
   const t = label + " " + file;
   if (/addend|amendment/i.test(t)) return "Addendum";
-  if (/rfq|request for quot/i.test(t)) return "RFQ";
-  if (/rfp|request for proposal/i.test(t)) return "RFP";
-  if (/itb|ifb|invitation (to|for) bid/i.test(t)) return "Bid Invitation";
-  if (/specification|scope of work|sow/i.test(t)) return "Specifications";
+  if (/\brfq\b|request for quot/i.test(t)) return "RFQ";
+  if (/\brfp\b|request for proposal/i.test(t)) return "RFP";
+  if (/\bitb\b|\bifb\b|invitation (to|for) bid/i.test(t)) return "Bid Invitation";
+  if (/specification|scope of work|\bsow\b/i.test(t)) return "Specifications";
   if (/terms (and|&) conditions|standard terms/i.test(t)) return "Terms & Conditions";
   if (/price|pricing|cost|bid form|quote form/i.test(t)) return "Pricing Form";
-  if (/drawing|plan|plans/i.test(t)) return "Drawings";
+  if (/drawing|plan\b|plans\b/i.test(t)) return "Drawings";
   return "Project Document";
 }
 

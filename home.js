@@ -143,7 +143,7 @@
     var found = [], parish = false, m;
     function add(n) {
       n = n.trim().replace(/^(?:(?:The|In|For|At|Of|Various|Both|Repair|Replace|Serving|Near) )+/, "");
-      if (n && !/(?:District|State|Department|Count(?:y|ies))/.test(n) && found.indexOf(n) < 0) found.push(n);
+      if (n && !/\b(?:District|State|Department|Count(?:y|ies))\b/.test(n) && found.indexOf(n) < 0) found.push(n);
     }
     [r.raw.plainTitle, r.raw.title, r.raw.scope].forEach(function (text) {
       re.lastIndex = 0;
@@ -735,7 +735,7 @@
       restoredScroll = saved.scrollY;
     }
   } catch (e) {}
-  if (/[?&]all=1/.test(location.search)) { // came from "Show all RFQ's" on another page
+  if (/[?&]all=1\b/.test(location.search)) { // came from "Show all RFQ's" on another page
     resetFilters(false); restoredScroll = null;
     try { history.replaceState(history.state, "", location.pathname); } catch (e) {} // a later refresh behaves normally
   }
