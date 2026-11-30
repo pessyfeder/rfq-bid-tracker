@@ -401,15 +401,16 @@
   function syncRefresh() {
     var rb = document.getElementById("refreshBtn"), hb = $app.querySelector('[data-a="refresh"]');
     if (!hb) return;
-    var busy = !!(rb && rb.disabled);
-    hb.disabled = busy;
+    var busy = !!(rb && rb.disabled), running = !!(rb && rb.dataset.refreshing);
+    hb.disabled = busy && !running; // while a refresh runs the button opens the per-jurisdiction status
     hb.textContent = busy ? "Refreshing…" : "Refresh";
+    hb.title = running ? "Show refresh status" : "";
   }
   function watchRefresh() {
     var rb = document.getElementById("refreshBtn");
     if (!rb || refreshObs || !window.MutationObserver) return;
     refreshObs = new MutationObserver(syncRefresh);
-    refreshObs.observe(rb, { attributes: true, attributeFilter: ["disabled"] });
+    refreshObs.observe(rb, { attributes: true, attributeFilter: ["disabled", "data-refreshing"] });
   }
   function shell() {
     var prof = P();
@@ -650,7 +651,7 @@
     var d = b.dataset;
     if (d.a === "selection") { if (window.RFQProfile) window.RFQProfile.open(); return; }
     if (d.a === "profile") { window.location.href = "/profile.html"; return; }
-    if (d.a === "refresh") { var rb = document.getElementById("refreshBtn"); if (rb) rb.click(); syncRefresh(); return; } // the observer keeps the label in step afterwards
+    if (d.a === "refresh") { var rb = document.getElementById("refreshBtn"); if (rb && rb.dataset.refreshing) { if (window.toggleRefreshStatus) window.toggleRefreshStatus(); } else if (rb) rb.click(); syncRefresh(); return; } // the observer keeps the label in step afterwards
     if (d.a === "clear") { resetFilters(false); clearKw(); return refreshAll(); }
     if (d.a === "cats-none") st.cats = selCats().length >= catOpts().length ? [] : catOpts().map(function (c) { return c.v; });
     else if (d.a === "where-none") st.where = st.where.length >= whereOpts().length ? [] : whereOpts().map(function (o) { return o.v; });

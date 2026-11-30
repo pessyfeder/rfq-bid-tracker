@@ -146,6 +146,19 @@
   .refreshbar .barx { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 6px; }
   .refreshbar ul { margin: 4px 0 0; padding-left: 20px; }
   .refreshbar.offline { background: #fdecea; color: var(--bad); border-color: #f3c4c0; }
+  #refreshStatus { position: fixed; top: 60px; right: 16px; z-index: 1200; display: flex; flex-direction: column; width: min(360px, calc(100vw - 32px)); max-height: min(70vh, 560px); background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 44px rgba(15,23,42,.25); font-size: 13px; }
+  #refreshStatus .rs-h { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 0; font-weight: 700; font-size: 14px; }
+  #refreshStatus .rs-h button { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--muted); padding: 2px 4px; }
+  #refreshStatus .rs-sum { padding: 2px 14px 8px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  #refreshStatus ul { list-style: none; margin: 0; padding: 4px 14px 8px; overflow-y: auto; }
+  #refreshStatus li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  #refreshStatus li:last-child { border-bottom: 0; }
+  #refreshStatus li small { flex-basis: 100%; color: var(--muted); }
+  #refreshStatus li b { white-space: nowrap; color: var(--muted); font-weight: 600; }
+  #refreshStatus .rs-now b { color: var(--accent); }
+  #refreshStatus .rs-ok b { color: var(--ok); }
+  #refreshStatus .rs-partial b, #refreshStatus .rs-skip b { color: var(--warn); }
+  #refreshStatus .rs-fail b { color: var(--bad); }
 </style>
 </head>
 <body>
@@ -429,10 +442,86 @@
                                   : "Could not start a refresh. Is the RFQ service running?", "offline");
     });
   });
+  // Per-jurisdiction refresh status: a panel opened by clicking "Refreshing…". Federal, local, then one row per state.
+  var lastSt = null, panel = null, PANEL_KEY = "rfqStatusOpen";
+  var TAGS = { now: "⟳ Updating now", wait: "Waiting", ok: "✓ Updated", partial: "Partial", fail: "✕ Failed", skip: "Not set up", out: "Not in this run" };
+  function jurisdictions(st) {
+    var on = !!st.refreshing, pg = st.refreshProgress || {}, only = st.refreshOnly, since = Date.parse(st.refreshStartedAt) || 0, rows = [];
+    var src = {}; (st.sources || []).forEach(function (x) { src[x.id] = x; });
+    function inRun(id) { return !only || only.indexOf(id) >= 0; }
+    function done(x) { return since && Date.parse(x.lastAttempt) >= since && pg.label !== x.label; } // this run is past that source
+    [["sam", "Federal (SAM.gov)"], ["nyc", "Local (NYC City Record)"]].forEach(function (p) {
+      var x = src[p[0]]; if (!x) return;
+      var k = x.skipped ? "skip" : x.error ? "fail" : x.fetchedAt ? "ok" : "wait", when = x.fetchedAt;
+      if (on) {
+        if (!inRun(x.id)) k = "out";
+        else if (pg.label === x.label) k = "now";
+        else if (!done(x)) k = "wait";
+      }
+      rows.push({ name: p[1], k: k, when: when, err: k === "fail" ? why(x.error) : "" });
+    });
+    var s = src.states; if (!s) return rows;
+    var names = (window.STATE_BANNER && window.STATE_BANNER.NAMES) || {}, wanted = st.refreshStates && st.refreshStates.states;
+    var by = {}; (s.states || []).forEach(function (r) { by[r.code] = r; });
+    (wanted || []).concat(pg.label === s.label && pg.current ? [pg.current] : []).forEach(function (c) { by[c] = by[c] || { code: c }; });
+    Object.keys(by).sort(function (a, b) { return (names[a] || a).localeCompare(names[b] || b); }).forEach(function (c) {
+      var r = by[c], k = r.stale ? "fail" : r.partial ? "partial" : r.lastSuccess ? "ok" : "wait", err = r.stale ? why(r.error) : "";
+      if (on) {
+        var here = pg.label === s.label;
+        if (!inRun("states") || (wanted && wanted.indexOf(c) < 0)) k = "out";
+        else if (here && pg.current === c) k = "now";
+        else if (here && (pg.updated || []).indexOf(c) >= 0) k = "ok";
+        else if (here && (pg.failedNow || []).indexOf(c) >= 0) k = "fail";
+        else if (!done(s)) k = "wait";
+        if (k !== "fail") err = "";
+      }
+      rows.push({ name: (names[c] || c) + " (" + c + ")", k: k, when: r.lastSuccess, err: err });
+    });
+    return rows;
+  }
+  function renderPanel() {
+    if (!panel || !lastSt) return;
+    var st = lastSt, rows = jurisdictions(st), n = {};
+    rows.forEach(function (r) { n[r.k] = (n[r.k] || 0) + 1; });
+    var total = rows.length - (n.out || 0), finished = (n.ok || 0) + (n.partial || 0) + (n.fail || 0) + (n.skip || 0);
+    panel.querySelector(".rs-title").textContent = st.refreshing ? "Refresh in progress" : "Last refresh results";
+    panel.querySelector(".rs-sum").textContent = st.refreshing
+      ? finished + " of " + total + " done" + (n.fail ? ", " + n.fail + " failed" : "") + (st.refreshStartedAt ? " · started " + hhmm(st.refreshStartedAt) : "")
+      : (n.ok || 0) + " updated" + (n.partial ? ", " + n.partial + " partial" : "") + (n.fail ? ", " + n.fail + " failed" : "") + (n.skip ? ", " + n.skip + " not set up" : "");
+    var ul = panel.querySelector("ul"), top = ul.scrollTop;
+    ul.textContent = "";
+    rows.forEach(function (r) {
+      var li = document.createElement("li"), name = document.createElement("span"), tag = document.createElement("b");
+      li.className = "rs-" + r.k; name.textContent = r.name; tag.textContent = TAGS[r.k];
+      li.appendChild(name); li.appendChild(tag);
+      var note = r.err || (r.when && r.k !== "now" ? "Data from " + dayhm(r.when) : "");
+      if (note) { var sm = document.createElement("small"); sm.textContent = note; li.appendChild(sm); }
+      ul.appendChild(li);
+    });
+    ul.scrollTop = top;
+  }
+  function openPanel() {
+    panel = document.createElement("div"); panel.id = "refreshStatus"; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Refresh status");
+    panel.innerHTML = '<div class="rs-h"><span class="rs-title"></span><button type="button" aria-label="Close" title="Close">×</button></div><div class="rs-sum"></div><ul></ul>';
+    panel.querySelector("button").addEventListener("click", closePanel);
+    document.body.appendChild(panel);
+    try { sessionStorage.setItem(PANEL_KEY, "1"); } catch (e) {} // stays open across the reload that follows a refresh
+    renderPanel();
+  }
+  function closePanel() {
+    if (panel) panel.remove();
+    panel = null;
+    try { sessionStorage.removeItem(PANEL_KEY); } catch (e) {}
+  }
+  window.toggleRefreshStatus = function () { if (panel) closePanel(); else openPanel(); };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && panel) closePanel(); });
+  try { if (sessionStorage.getItem(PANEL_KEY)) openPanel(); } catch (e) {}
   function poll() {
     fetch("/api/status", { cache: "no-store" }).then(function (r) { if (!r.ok) throw r.status; return r.json(); }).then(function (st) {
       misses = 0; lastAsOf = st.dataAsOf || lastAsOf;
       btn.disabled = modeSel.disabled = portalSel.disabled = !!st.refreshing; btn.textContent = st.refreshing ? "Refreshing…" : "Refresh data";
+      btn.dataset.refreshing = st.refreshing ? "1" : ""; // home.js keeps its button clickable then, to open the status panel
+      lastSt = st; renderPanel();
       if (!retried && !st.refreshing) retryFailed(st);
       // Live status inside the state banner: what is running now, what finished OK and what failed so far in this run.
       var sb = window.STATE_BANNER;
@@ -487,7 +576,7 @@
 })();
 </script>
 <script src="shared.js?v=20261130n"></script>
-<script src="home.js?v=20261130h"></script>
+<script src="home.js?v=20261130i"></script>
 <script src="askbot.js?v=20261130g"></script>
 </body>
 </html>
