@@ -122,4 +122,4 @@ async function ask({ messages, rfqId }, byId, apiKey) {
   return { answer };
 }
 
-module.exports = { ask, find };
+module.exports = { ask, find, SYSTEM, full, cleanTurns }; // the last three: the published snapshot (build-artifact.js, askbot.js)

@@ -268,6 +268,17 @@
 // after a refresh (failed or not-yet-set-up sources) and reloads the page, keeping the view, when a refresh ends.
 (function () {
   var bar = document.getElementById("refreshBar"), was = false, misses = 0, lastAsOf = null;
+  // Single-file snapshot (build-artifact.js sets the flag): there is no service, so no polling and no banner; Refresh
+  // just says so in a pop-up. A <dialog>, because alert() is blocked in published artifacts.
+  if (window.__SNAPSHOT) {
+    var dlg = document.createElement("dialog");
+    dlg.style.cssText = "max-width:min(380px,90vw);border:0;border-radius:10px;padding:20px 22px;box-shadow:0 12px 40px rgba(0,0,0,.28);color:#1c2430;background:#fff";
+    dlg.innerHTML = '<form method="dialog"><p style="margin:0 0 16px">This is a static snapshot; not connected to live data source. Cannot refresh data.</p>' +
+      '<div style="text-align:right"><button style="padding:7px 22px;cursor:pointer">OK</button></div></form>';
+    document.body.appendChild(dlg);
+    document.getElementById("refreshBtn").addEventListener("click", function () { if (!dlg.open) dlg.showModal(); });
+    return;
+  }
   var hasData = !!(window.RFQS && window.RFQS.length), STALE_HOURS = 36; // a daily refresh that missed one day is normal; two is not
   function hhmm(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
   function dayhm(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }

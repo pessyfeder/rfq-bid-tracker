@@ -2,9 +2,16 @@
 // user means (GET /api/ask/find), then answers questions about that one (POST /api/ask, ask.js). While the panel is open, the conversation is kept in sessionStorage, so it carries over when you
 // move between the list and a details page, and across the reload that follows a data refresh. Closing the panel clears it; a link on reopening brings it back.
 (function () {
-  // The details side panel is a frame inside the main page, which already shows the bot. The single-file snapshot
-  // and the static demo have no service to answer.
-  if (window.parent !== window || window.__RFQ || window.__EXPLORE_TPL || /\.github\.io$/.test(location.hostname) || !/^https?:$/.test(location.protocol)) return;
+  // The details side panel is a frame inside the main page, which already shows the bot. The static demo has no service
+  // to answer. The published snapshot has none either: there the page asks Claude itself (the artifact's `sample`
+  // capability, on the viewer's account), and the bot appears only where that is offered.
+  var SNAP = !!window.__SNAPSHOT, sample = null;
+  if (window.__RFQ) return;
+  if (SNAP) {
+    if (window.claude && window.__ASK) window.claude.use("sample").then(function (s) { if (s) { sample = s; start(); } });
+  } else if (window.parent === window && !/\.github\.io$/.test(location.hostname) && /^https?:$/.test(location.protocol)) start();
+
+  function start() {
 
   var KEY = "rfqAskBot", MAX_KEEP = 40;
   // One-click questions about the chosen request, listed in their own "Suggested prompts" box until each is answered.
@@ -62,7 +69,7 @@
   input.rows = 2; input.maxLength = 1000;
   form.appendChild(input); form.appendChild(send);
   box.appendChild(head); box.appendChild(about); box.appendChild(logEl); box.appendChild(form);
-  box.appendChild(el("div", "ab-foot", "AI answers can be wrong. Confirm details in the notice."));
+  box.appendChild(el("div", "ab-foot", "AI answers can be wrong. Confirm details in the notice." + (SNAP ? " Questions use your Claude account." : "")));
   document.body.appendChild(btn); document.body.appendChild(box);
 
   // Where the user put the panel and how big they made it: { x, y, w, h }, or null for the usual spot. Kept in
@@ -168,7 +175,7 @@
     if (!id) { here = null; return; }
     if (here && here.id === id) return;
     here = { id: id, title: "" };
-    fetch("/api/rfqs/" + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : null; }).then(function (r) {
+    lookup(id).then(function (r) {
       if (!r || !here || here.id !== id) return;
       here.title = headline(r);
       if (st.open && !st.rfq) draw();
@@ -183,7 +190,7 @@
     bubble("ab-m assistant", "Which RFQ would you like to ask me about?");
     if (st.rfq) {
       aboutLink.textContent = aboutLink.title = st.rfq.title;
-      aboutLink.href = "explore.html?id=" + encodeURIComponent(st.rfq.id);
+      if (!SNAP) aboutLink.href = "explore.html?id=" + encodeURIComponent(st.rfq.id); // the snapshot has no such page: plain text
       bubble("ab-m user", st.rfq.title);
       bubble("ab-m assistant", st.msgs.length ? "Got it." : "Got it. What would you like to know?");
       st.msgs.forEach(function (m) { bubble("ab-m " + (m.role === "user" ? "user" : "assistant"), m.text); });
@@ -260,6 +267,58 @@
     save(); draw(); input.focus();
   }
 
+  // Where requests and answers come from: the service, or in the snapshot the data in the page and Claude.
+  function lookup(id) {
+    if (SNAP) return Promise.resolve(local().filter(function (r) { return r.id === id; })[0] || null);
+    return fetch("/api/rfqs/" + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : null; });
+  }
+
+  function findRequest(q) {
+    if (SNAP) return new Promise(function (done) { done(window.__ASK.find(q, local())); });
+    return fetch("/api/ask/find?q=" + encodeURIComponent(q)).then(function (r) { return reply(r, function (j) { return Array.isArray(j.choices); }); });
+  }
+
+  function answerAbout(messages, rfqId) {
+    if (SNAP) return askClaude(messages, rfqId);
+    return fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: messages, rfqId: rfqId }) })
+      .then(function (r) { return reply(r, function (j) { return j.answer; }); });
+  }
+
+  // The page's own records in the shape the service gives them (service/feed.js normalize), for ask.js.
+  var records = null;
+  function local() {
+    if (records) return records;
+    records = (window.RFQS || []).map(function (r) {
+      var d = r.details || {}, e = r.valueEst, year = Number(String(r.due || "").slice(0, 4));
+      var amount = typeof r.value === "number" && r.value > 0 ? r.value : e && e.kind === "stated" && e.amount > 0 ? e.amount : null;
+      return Object.assign({}, r, {
+        url: r.rfqUrl, sourceUrl: r.rfqUrl, region: d.region || null, restriction: d.restriction || null, requirements: d.requirements || [],
+        warnings: d.warnings || [], contact: d.contact || null, value: { amount: amount },
+        hasRealDeadline: year > 0 && year < 2099 && Date.parse(r.due) - Date.now() <= 3 * 365 * 86400000
+      });
+    });
+    return records;
+  }
+
+  // What ask.js does on the server, with the same instructions and data, through the viewer's Claude.
+  function askClaude(messages, rfqId) {
+    return lookup(rfqId).then(function (rfq) {
+      if (!rfq) throw new Error("That request is not in this snapshot. Press \"Change RFQ\" to pick another.");
+      var turns = window.__ASK.cleanTurns(messages), question = turns.pop().text;
+      var data = { today: new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()), request: window.__ASK.full(rfq) };
+      var input = [{ role: "user", content: window.__ASK.SYSTEM }].concat(turns.map(function (t) { return { role: t.role, content: t.text }; }));
+      input.push({ role: "user", content: "<data>\n" + JSON.stringify(data).replace(/</g, "\\u003c") + "\n</data>\n\nQuestion: " + question });
+      return sample(input, { cache: false }).then(function (res) {
+        return { answer: res.text.trim() + (res.truncated ? "\n(The reply was cut off.)" : "") };
+      }, function (e) {
+        var why = { not_granted: "This page has not been allowed to use Claude, so it cannot answer. Reload the page to be asked again.",
+          sampling_disabled: "Claude is not available for this account.", session_expired: "Sign in to Claude again, then resend your question.",
+          rate_limited: "Too many questions just now, or your Claude usage limit is reached. Try again later.", refused: "I can't help with that question." };
+        throw new Error(why[e && e.code] || "The assistant could not answer just now. Please try again.");
+      });
+    });
+  }
+
   // The reply of a service call, or an Error worth showing.
   function reply(r, ok) {
     return r.json().catch(function () { return {}; }).then(function (j) {
@@ -279,11 +338,8 @@
       st.msgs = st.msgs.slice(-MAX_KEEP);
     } else pick = null;
     input.value = st.draft = ""; failed = ""; busy = true; save(); draw();
-    var call = choosing
-      ? fetch("/api/ask/find?q=" + encodeURIComponent(q)).then(function (r) { return reply(r, function (j) { return Array.isArray(j.choices); }); })
-      : fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: st.msgs.slice(-10).map(function (m) { return { role: m.role, text: m.text }; }), rfqId: st.rfq.id }) })
-          .then(function (r) { return reply(r, function (j) { return j.answer; }); });
+    var call = choosing ? findRequest(q)
+      : answerAbout(st.msgs.slice(-10).map(function (m) { return { role: m.role, text: m.text }; }), st.rfq.id);
     call
       .then(function (j) {
         if (mine !== run) return; // cleared meanwhile
@@ -313,4 +369,5 @@
   var cut = st.msgs[st.msgs.length - 1]; // a question interrupted by leaving the page: ready to send again
   input.value = st.draft || (cut && cut.role === "user" ? cut.text : "");
   show(st.open);
+  } // start
 })();

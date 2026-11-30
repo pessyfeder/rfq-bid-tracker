@@ -621,6 +621,7 @@
         var rid = decodeURIComponent((/[?&]id=([^&]*)/.exec(a.getAttribute("href")) || [])[1] || ""), hit = null;
         (window.RFQS || []).forEach(function (x) { if (String(x.id) === rid) hit = x; });
         full.style.display = "none";
+        full.href = a.getAttribute("href"); // hidden here, but askbot.js reads which request is open from it
         var inj = "<script>window.__RFQ = " + JSON.stringify(hit || { id: rid }).replace(/</g, "\\u003c").replace(/[\u2028\u2029]/g, " ") + ";</" + "script>";
         fr.srcdoc = window.__EXPLORE_TPL.replace("<body>", function () { return "<body>" + inj; }); // function form: the data may contain "$&"
       } else {

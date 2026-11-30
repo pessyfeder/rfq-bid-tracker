@@ -263,11 +263,12 @@
     var reqHtml = "";
     (function () {
       var G = window.REQ_GROUPS || [], total = 0, said = [];
-      // Sub-requirements a-d. A checklist group picks the sub-list; lines with no group are sorted by their wording.
-      var part = { elig: "", submit: "", deliv: "", other: "" };
-      var PART_OF = { certs: "elig", deadline: "submit", delivery: "deliv" };
+      // Sub-requirements a-e. A checklist group picks the sub-list; lines with no group are sorted by their wording.
+      var part = { elig: "", submit: "", deliv: "", pay: "", other: "" };
+      var PART_OF = { certs: "elig", deadline: "submit", delivery: "deliv", payment: "pay" };
       function partFor(t) {
         if (/eligib|set[- ]?aside|responsible sources|may (submit|bid|quote|propose)|regist|licens/i.test(t)) return "elig";
+        if (/\bpayments?\b(?! (bond|security))|\binvoic|\bretainage\b|\bnet[- ]?\d{2}\b|prompt pay/i.test(t)) return "pay";
         if (/submi|solicitation|hard cop|\b(quotes?|bids?|proposals?|offers?)\b[^.]*\b(due|received|e-?mail|online|electronic)/i.test(t)) return "submit";
         if (/deliver|\bF\.?O\.?B\b|\bship|completion|period of performance|days after/i.test(t)) return "deliv";
         return "other";
@@ -320,7 +321,7 @@
       if (!total || !(r.requires || []).length) part.elig = "<li>" + esc(r.requires == null ? "Eligibility not checked: the notice documents were not read." : "Open to all bidders, as far as the notice says.") + "</li>" + part.elig;
       (shall || []).forEach(function (s) { if (s && s.text) part[partFor(s.text)] += item(s.text, s.ref); });
       function sublist(label, li) { return '<li><b>' + label + '</b><ul class="items">' + (li || '<li class="na">Not stated in the notice.</li>') + "</ul></li>"; }
-      var list = sublist("Eligibility", part.elig) + sublist("Submission details", part.submit) + sublist("Delivery details", part.deliv) + (part.other ? sublist("Items, specs and other terms", part.other) : "");
+      var list = sublist("Eligibility", part.elig) + sublist("Submission details", part.submit) + sublist("Delivery details", part.deliv) + sublist("Payment details", part.pay) + (part.other ? sublist("Items, specs and other terms", part.other) : "");
       var note = r.aiRead ? "" : (r.docAccess === "none" || !r.scope ? '<p class="small">The notice documents were not read, so this list is limited to what the posting itself states. Open the RFQ doc to check the full specifications, line items and quantities.</p>' : "");
       reqHtml = '<div class="reqs"><ol class="reqsub">' + list + '</ol>' + '<p class="small">Always confirm against the RFQ document: every line item, specification, quantity, certification and the submission format.</p>' + note + "</div>";
     })();
