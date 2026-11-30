@@ -1,4 +1,4 @@
-// "Ask me anything" button and chat panel, on the main page and the details pages. It first asks which request the
+// "Ask me anything" button and chat panel, on the main page and the details pages (hidden while the setup wizard is up). It first asks which request the
 // user means (GET /api/ask/find), then answers questions about that one (POST /api/ask, ask.js). While the panel is open, the conversation is kept in sessionStorage, so it carries over when you
 // move between the list and a details page, and across the reload that follows a data refresh. Closing the panel clears it; a link on reopening brings it back.
 (function () {
@@ -24,6 +24,7 @@
     "#ab-btn::after{content:'';position:absolute;right:14px;top:100%;border-top:11px solid #4338ca;border-left:14px solid transparent}#ab-btn:hover::after{border-top-color:#312e81}" + // the bubble's tail
     "#ab{display:flex;flex-direction:column;width:min(380px,calc(100vw - 24px));height:min(540px,calc(100vh - 32px));background:#fff;color:#1f3347;border:1px solid #d9dcf5;border-radius:14px;overflow:hidden;box-shadow:0 14px 44px rgba(15,23,42,.3)}" +
     "#ab[hidden],#ab-btn[hidden]{display:none}" +
+    "body.wz-open #ab,body.wz-open #ab-btn{display:none}" + // not on the setup wizard's pages (wizard.js)
     "#ab .ab-h{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 14px;background:#312e81;color:#fff}#ab .ab-h b{margin-right:auto}" +
     "#ab .ab-h button{border:0;background:none;color:#fff;cursor:pointer;font:inherit;font-size:12px;padding:2px 6px;opacity:.85}#ab .ab-h button:hover{opacity:1;text-decoration:underline}#ab .ab-h .ab-x{font-size:20px;line-height:1}" +
     "#ab .ab-log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:8px;background:#fafbff}" +
