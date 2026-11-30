@@ -87,13 +87,26 @@
     if (b < s.length) { var sp = s.lastIndexOf(" ", b); if (sp > a) b = sp; }
     return (a > 0 ? "…" : "") + s.slice(a, b).trim() + (b < s.length ? "…" : "");
   }
+  // The full notice text behind a chip (the popup on click): the whole line that matched. Very long sources (whole documents)
+  // are cut back to the sentences around the match.
+  function passage(text, m) {
+    var raw = String(text), flat = raw.replace(/\s+/g, " ").trim();
+    if (flat.length <= 700) return flat;
+    var at = raw.slice(0, m.index).replace(/\s+/g, " ").replace(/^ /, "").length;
+    var from = Math.max(0, at - 350), to = Math.min(flat.length, at + 450);
+    var a = from ? flat.indexOf(". ", from) : -1, b = flat.lastIndexOf(". ", to);
+    a = a >= 0 && a < at ? a + 2 : from;
+    var cut = to < flat.length && !(b > at);
+    var end = to < flat.length && !cut ? b + 1 : to;
+    return (a > 0 ? "…" : "") + flat.slice(a, end).trim() + (cut ? "…" : "");
+  }
   // First match of each rule across `src` (an array of strings) -> fact list.
   function scan(src, kw) {
     var out = [];
     FACT_RULES.forEach(function (rule) {
       for (var i = 0; i < src.length; i++) {
         var m = rule.re.exec(src[i]);
-        if (m) { var f = { label: rule.label, sev: rule.sev, grp: groupOf(rule.label), why: excerpt(src[i], m) }; if (rule.gate) f.gate = true; if (rule.note) f.note = true; if (kw) f.kw = true; out.push(f); return; }
+        if (m) { var f = { label: rule.label, sev: rule.sev, grp: groupOf(rule.label), why: excerpt(src[i], m), text: passage(src[i], m) }; if (rule.gate) f.gate = true; if (rule.note) f.note = true; if (kw) f.kw = true; out.push(f); return; }
       }
     });
     return out;

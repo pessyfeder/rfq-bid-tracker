@@ -136,6 +136,24 @@
   var STREET = new RegExp("\\b\\d{1,5}(?:-\\d{1,5})? (?:(?:[NSEW]\\.|" + WORD + "|\\d+(?:st|nd|rd|th)) ){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Parkway|Pkwy|Highway|Hwy|Lane|Place|Plaza|Way)\\b(?: (?:North|South|East|West)\\b)?");
   var NOT_SITE = /pre-?(bid|proposal)|conference|submi|mail|opening|questions|deliver(ed)? (bids|proposals)|received (at|by)/i; // addresses for paperwork, not for the work
   var NOT_COUNTY = /^(The|A|An|This|Each|Various|Multiple|All|Any|Of|In|For|And|Rural)\b/;
+  // Every county or parish in a job that spans several: "Hays, Travis and Williamson counties". "" when there is no such list.
+  function countyList(r) {
+    var one = "(?:" + WORD + " ){0,2}" + WORD;
+    var re = new RegExp("\b((?:" + one + ", )*" + one + ",? (?:and|&) " + one + ") ([Cc]ount(?:y|ies)|[Pp]arish(?:es)?)\b", "g");
+    var found = [], parish = false, m;
+    function add(n) {
+      n = n.trim().replace(/^(?:(?:The|In|For|At|Of|Various|Both|Repair|Replace|Serving|Near) )+/, "");
+      if (n && !/(?:District|State|Department|Count(?:y|ies))/.test(n) && found.indexOf(n) < 0) found.push(n);
+    }
+    [r.raw.plainTitle, r.raw.title, r.raw.scope].forEach(function (text) {
+      re.lastIndex = 0;
+      while ((m = re.exec(String(text || "")))) { parish = parish || /^parish/i.test(m[2]); m[1].split(/,? (?:and|&) |, /).forEach(add); }
+    });
+    if (found.length < 2) return "";
+    var posted = r.code === "TX" && /, ([A-Z][A-Za-z ]+) Countys*$/.exec(String(r.raw.title || "")); // TxDOT's own county
+    if (posted) add(posted[1]);
+    return found.slice(0, -1).join(", ") + " and " + found[found.length - 1] + (parish ? " Parishes" : " Counties");
+  }
   function placeFrom(r, src) {
     var title = String(r.raw.title || r.title || ""), text = [title, r.raw.plainTitle || "", String(r.raw.scope || "").replace(/\bBuyer:.*$/i, "")].join(". "), m, i;
     var tx = r.code === "TX" && /, ([A-Z][A-Za-z ]+ County)\s*$/.exec(String(r.raw.title || ""));
@@ -171,7 +189,7 @@
     if (/^(no data|n\/?a|tbd|none|see (the )?documents?)\.?$/i.test(loc)) loc = r.code === "US" ? "Work site information not provided" : "Location not stated";
     else if (/^[A-Z .'-]+, [A-Z]{2}$/.test(loc)) loc = loc.slice(0, -2).toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) + loc.slice(-2);
     // only the state or city is known: look for the actual place in the notice
-    if (r.code !== "US" && (!loc || loc === "Location not stated" || loc.toLowerCase() === src.toLowerCase())) loc = placeFrom(r, src) || loc;
+    if (r.code !== "US" && (!loc || loc === "Location not stated" || loc.toLowerCase() === src.toLowerCase())) loc = countyList(r) || placeFrom(r, src) || loc;
     var parts = loc && loc.toLowerCase() !== src.toLowerCase() ? [loc, src] : [src];
     parts.push((r.ck && r.ck.slice(2)) || "No category");
     return parts.map(esc).join(" &middot; ");
@@ -192,7 +210,7 @@
         days: noDue ? null : Math.round((pDate(r.due) - today) / DAY), due: r.due, seen: seen[r.id], value: val,
         region: region, url: safeUrl(r.rfqUrl), old: w.indexOf("Posted over a year ago") !== -1, aside: asideOf(r),
         ck: "c:" + (window.RFQCat ? window.RFQCat.label(r) : r.category || ""),
-        posted: realPosted(r.posted), hay: (title + " " + agency + " " + region + " " + (r.scope || "") + " " + (r.category || "") + " " + r.id).toLowerCase() };
+        posted: realPosted(r.posted), hay: (title + " " + (r.plainTitle || r.title || "") + " " + agency + " " + region + " " + (r.scope || "") + " " + (r.category || "") + " " + r.id).toLowerCase() };
     }).filter(function (r) { return !(r.days != null && r.days < 0) && !r.old; });
   }
 
@@ -457,7 +475,7 @@
   var FLAG_MAX = 6;
   function flagsHtml(raw) {
     var out = [], seen = {};
-    function add(label, cls, why, grp) {
+    function add(label, cls, why, grp, text) { // text = the full notice wording shown when the chip is clicked
       // Every plain small-business set-aside wording ("Small Business Set Aside - Total", "100% Small business set-aside", ...) is one chip.
       if (window.asideLabel) label = window.asideLabel(label);
       if (window.cleanLabel) label = window.cleanLabel(label);
@@ -466,14 +484,14 @@
       var full = String(label);
       if (window.shortLabel) label = window.shortLabel(label);
       var k = String(label).toLowerCase(); if (!label || seen[k]) return; seen[k] = 1;
-      out.push({ label: String(label), full: full, cls: cls, why: why || "", grp: grp || (cls !== "elig" && window.reqGroupOf ? window.reqGroupOf(String(label)) : "") });
+      out.push({ label: String(label), full: full, text: text || why || "", cls: cls, why: why || "", grp: grp || (cls !== "elig" && window.reqGroupOf ? window.reqGroupOf(String(label)) : "") });
     }
-    (raw.requires || []).forEach(function (q) { add(q, /unless waived/i.test(q) ? "cost" : "elig", "Who can bid"); });
-    var rs = raw.details && raw.details.restriction; if (rs) add(rs, "elig", "Who can bid");
-    window.titleChips(raw.title).forEach(function (c) { add(c[0], c[1], c[2]); });   // requirements written into the title become chips
+    (raw.requires || []).forEach(function (q) { add(q, /unless waived/i.test(q) ? "cost" : "elig", "Who can bid", "", q); });
+    var rs = raw.details && raw.details.restriction; if (rs) add(rs, "elig", "Who can bid", "", rs);
+    window.titleChips(raw.title).forEach(function (c) { add(c[0], c[1], c[2], "", raw.title); });   // requirements written into the title become chips
     var facts = raw.facts || (window.computeFacts ? (function () { try { return window.computeFacts(raw); } catch (e) { return []; } })() : []);
     // Requirement chips are coloured by what kind of requirement they are (specs, deadline, delivery, payment, certification); a red left edge marks a hard gate.
-    facts.forEach(function (f) { add(f.label, f.sev === "hard" ? "hard" : f.sev === "cost" ? "cost" : "info", f.why, f.grp || (window.reqGroupOf ? window.reqGroupOf(f.label) : "")); });
+    facts.forEach(function (f) { add(f.label, f.sev === "hard" ? "hard" : f.sev === "cost" ? "cost" : "info", f.why, f.grp || (window.reqGroupOf ? window.reqGroupOf(f.label) : ""), f.text); });
     // Merge near-duplicates: a chip whose words are all contained in another chip's words is dropped (keeps the more specific one).
     var toks = out.map(function (f) { var o = {}; f.label.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).forEach(function (w) { if (w && w !== "required") o[w] = 1; }); return o; });
     out = out.filter(function (f, i) {
@@ -482,8 +500,8 @@
     });
     var h = "";
     if (raw.requires == null && !raw.aiRead) h += '<span class="hm-flag unclear" role="button" tabindex="0" data-why="">Eligibility not checked</span>';
-    out.slice(0, FLAG_MAX).forEach(function (f) { h += '<span class="hm-flag ' + f.cls + (f.grp ? " grp-" + f.grp : "") + '" role="button" tabindex="0" data-key="' + esc(f.full) + '" data-why="' + esc(f.why) + '">' + esc(f.label) + "</span>"; });
-    if (out.length > FLAG_MAX) h += '<span class="hm-flag more" role="button" tabindex="0" data-more="' + esc(out.slice(FLAG_MAX).map(function (f) { return f.label; }).join("; ")) + '">+' + (out.length - FLAG_MAX) + " more</span>";
+    out.forEach(function (f, i) { h += '<span class="hm-flag ' + f.cls + (f.grp ? " grp-" + f.grp : "") + '" role="button" tabindex="0"' + (i < FLAG_MAX ? "" : " hidden") + ' data-key="' + esc(f.full) + '" data-text="' + esc(f.text) + '">' + esc(f.label) + "</span>"; });
+    if (out.length > FLAG_MAX) h += '<span class="hm-flag more" role="button" tabindex="0">+' + (out.length - FLAG_MAX) + " more</span>";
     return h ? '<div class="hm-flags">' + h + "</div>" : "";
   }
 
@@ -515,8 +533,8 @@
   // ---------- chip explanation: hover (or focus, or tap) a coloured chip for a plain-language meaning ----------
   (function () {
     var css = document.createElement("style");
-    css.textContent = ".hm-flag{cursor:help;box-shadow:0 1px 2px rgba(15,23,42,.25),inset 0 -1px 0 rgba(15,23,42,.12);transition:transform .08s,box-shadow .08s,filter .08s;user-select:none}.hm-flag:hover{filter:brightness(.94);box-shadow:0 2px 5px rgba(15,23,42,.3),inset 0 -1px 0 rgba(15,23,42,.12);transform:translateY(-1px)}.hm-flag:active{transform:translateY(1px);box-shadow:inset 0 1px 3px rgba(15,23,42,.3)}.hm-flag:focus-visible{outline:2px solid #2563eb;outline-offset:2px}.hm-flag.sel{outline:2px solid currentColor}" +
-      "#hm-pop{position:absolute;z-index:900;max-width:320px;background:#fff;border:1px solid #cfd5de;border-radius:8px;box-shadow:0 6px 24px rgba(15,23,42,.2);padding:12px 14px;font:13px/1.45 system-ui,sans-serif;color:#2d3a48}" +
+    css.textContent = ".hm-flag{cursor:help;box-shadow:0 1px 2px rgba(15,23,42,.25),inset 0 -1px 0 rgba(15,23,42,.12);transition:transform .08s,box-shadow .08s,filter .08s;user-select:none}.hm-flag:hover{filter:brightness(.94);box-shadow:0 2px 5px rgba(15,23,42,.3),inset 0 -1px 0 rgba(15,23,42,.12);transform:translateY(-1px)}.hm-flag:active{transform:translateY(1px);box-shadow:inset 0 1px 3px rgba(15,23,42,.3)}.hm-flag:focus-visible{outline:2px solid #2563eb;outline-offset:2px}.hm-flag.sel{outline:2px solid currentColor}.hm-flag[hidden]{display:none}" +
+      "#hm-pop{position:absolute;z-index:900;max-width:420px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;background:#fff;border:1px solid #cfd5de;border-radius:8px;box-shadow:0 6px 24px rgba(15,23,42,.2);padding:12px 14px;font:13px/1.45 system-ui,sans-serif;color:#2d3a48}" +
       "#hm-pop b{display:block;margin-bottom:4px;color:#1f3a56}#hm-pop small{display:block;margin-top:8px;padding-top:6px;border-top:1px dashed #e4e4f0;color:#64748b;font-size:12px}";
     document.head.appendChild(css);
     var pop = null, cur = null, timer = 0;
@@ -525,18 +543,27 @@
     function later() { keep(); timer = setTimeout(close, 150); } // grace period to move the pointer into the popup
     function open(chip) {
       keep(); if (cur === chip) return; close();
-      var label = chip.textContent, more = chip.classList.contains("more"), key = chip.getAttribute("data-key") || label; // key = full wording; the chip text may be shortened
-      var text = more ? "More factors on this bid: " + (chip.getAttribute("data-more") || "") : (window.explainFact ? window.explainFact(key) || window.explainFact(label) : "");
-      var why = chip.getAttribute("data-why");
+      if (chip.classList.contains("more")) return; // clicking it shows the rest of the chips instead
+      var label = chip.textContent, key = chip.getAttribute("data-key") || label; // key = full wording; the chip text may be shortened
+      var text = window.explainFact ? window.explainFact(key) || window.explainFact(label) : "";
+      var quote = chip.getAttribute("data-text");
       pop = document.createElement("div"); pop.id = "hm-pop";
       if (!text && window.describeFact) text = window.describeFact(key);
       if (window.cleanLabel) label = window.cleanLabel(label);
       pop.innerHTML = "<b>" + esc(label) + "</b>" + esc(text || "The buyer lists this as a condition for bidders. Check that your company meets it before bidding.") +
-        (why && why !== "Who can bid" ? "<small>From the notice: " + esc(why) + "</small>" : "");
+        (quote ? "<small>From the notice: " + esc(quote) + "</small>" : "");
       document.body.appendChild(pop);
       var r = chip.getBoundingClientRect(), x = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8));
-      pop.style.left = x + "px"; pop.style.top = (r.bottom + window.scrollY + 6) + "px";
+      // Below the chip, or above when there is more room there; never taller than that room, since scrolling the page closes it.
+      var below = window.innerHeight - r.bottom - 14, above = r.top - 14, up = pop.offsetHeight > below && above > below;
+      pop.style.maxHeight = Math.max(60, (up ? above : below) - 26) + "px";
+      pop.style.left = x + "px"; pop.style.top = (window.scrollY + (up ? r.top - pop.offsetHeight - 6 : r.bottom + 6)) + "px";
       chip.classList.add("sel"); cur = chip;
+    }
+    function expand(more, byKey) { // "+N more": show the hidden chips in place
+      var hidden = more.parentNode.querySelectorAll(".hm-flag[hidden]");
+      close(); Array.prototype.forEach.call(hidden, function (c) { c.hidden = false; });
+      more.remove(); if (byKey && hidden[0]) hidden[0].focus();
     }
     function hit(t) { return t && t.closest ? t.closest(".hm-flag") : null; }
     function inside(t) { return !!(t && t.closest && (t.closest("#hm-pop") || (cur && cur.contains(t)))); }
@@ -546,12 +573,12 @@
     document.addEventListener("focusout", function (e) { if (cur && e.target === cur) later(); });
     document.addEventListener("click", function (e) { // tap on touch screens
       var c = hit(e.target);
-      if (c) { e.preventDefault(); e.stopPropagation(); open(c); return; }
+      if (c) { e.preventDefault(); e.stopPropagation(); if (c.classList.contains("more")) expand(c); else open(c); return; }
       if (pop && !e.target.closest("#hm-pop")) close();
     }, true);
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") close();
-      else if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("hm-flag")) { e.preventDefault(); open(e.target); }
+      else if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("hm-flag")) { e.preventDefault(); if (e.target.classList.contains("more")) expand(e.target, true); else open(e.target); }
     });
     window.addEventListener("scroll", close, { passive: true });
   })();
