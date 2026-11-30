@@ -162,6 +162,7 @@
   var css = document.createElement("style");
   css.textContent =
     "body.wz-open #app{display:none}" +
+    ".wz-top+.wz-back{min-height:calc(100vh - 47px)}" +
     ".wz-back{min-height:100vh;background:#f1f4f8;display:flex;align-items:flex-start;justify-content:center;padding:20px;font:15px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif}" +
     ".wz{background:#fff;color:#1f2937;border:1px solid #d9dfe7;border-radius:8px;max-width:660px;width:100%;padding:28px 32px;box-shadow:0 1px 3px rgba(15,23,42,.08)}" +
     ".wz-step{color:#64748b;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px}" +
@@ -206,7 +207,28 @@
   var back = null;
   var onPop = null, pushed = 0; // browser Back walks the wizard steps, then closes it
   function unhook() { if (onPop) { window.removeEventListener("popstate", onPop); onPop = null; } }
-  function close() { unhook(); wzClear(); if (back) { back.remove(); back = null; document.body.classList.remove("wz-open"); window.dispatchEvent(new Event("rfqwizardclose")); } }
+  // The main page's header, repeated above the wizard (its styles come from home.js).
+  var top = null, topObs = null;
+  function dropTop() { if (topObs) { topObs.disconnect(); topObs = null; } if (top) { top.remove(); top = null; } }
+  function addTop(restart, showAll) {
+    top = document.createElement("div"); top.className = "hm wz-top";
+    top.innerHTML = '<div class="hm-nav"><div class="hm-in"><span class="hm-logo">Bid<i>.</i>Finder <span style="white-space:nowrap">– Discover Group, Inc.</span></span>' +
+      '<button type="button" class="hm-btn" data-t="selection" title="Start the selection again at step 1">&larr; Back to selection</button>' +
+      '<button type="button" class="hm-btn" data-t="all">Show all RFQ&#39;s</button>' +
+      '<button type="button" class="hm-btn" data-t="refresh">Refresh</button></div></div>';
+    back.parentNode.insertBefore(top, back);
+    var rb = document.getElementById("refreshBtn"), mine = top.querySelector("[data-t=refresh]");
+    function sync() { var busy = !!(rb && rb.disabled); mine.disabled = busy; mine.textContent = busy ? "Refreshing…" : "Refresh"; }
+    if (rb && window.MutationObserver) { topObs = new MutationObserver(sync); topObs.observe(rb, { attributes: true, attributeFilter: ["disabled"] }); }
+    sync();
+    top.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-t]"); if (!b) return;
+      if (b.dataset.t === "refresh") { if (rb) rb.click(); sync(); return; }
+      if (!back.querySelector("[data-a]")) return; // the list is already compiling
+      if (b.dataset.t === "all") showAll(); else restart();
+    });
+  }
+  function close() { unhook(); wzClear(); dropTop(); if (back) { back.remove(); back = null; document.body.classList.remove("wz-open"); window.dispatchEvent(new Event("rfqwizardclose")); } }
   function h(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   var WZKEY = "rfqWzState";
@@ -453,6 +475,16 @@
       if (pushed && step > before) { try { history.pushState({ wz: step }, ""); pushed++; } catch (x) {} }
       draw();
     });
+    addTop(function () {
+      if (step === 1) { openDd = false; draw(); return; }
+      if (step === 3) collectJ();
+      if (pushed) { history.go(1 - step); return; } // popstate draws step 1
+      step = 1; openDd = openJ = openA = openR = false; draw();
+    }, function () { // Show all RFQ's: every filter off for this view; any saved choices are left as they were
+      unhook(); if (pushed) { pushed = 0; history.go(-step); } // history entries above the page = current step
+      window.dispatchEvent(new Event("rfqshowall"));
+      close();
+    });
     draw();
   }
 
@@ -464,7 +496,7 @@
   // First visit: offer the setup once. (Skipping is remembered; the toolbar button reopens it.)
   // Opened immediately (not on window "load") so the main page never paints before the wizard hides it.
   // The bid-category list comes from home.js, which loads after this file, so wait until every script has run.
-  // A fresh visit starts at wizard step 1; a refresh (reload) restores the current step — except the page's own reload right after a data refresh.
+  // A fresh visit starts at wizard step 1; a refresh (reload) restores the current step. The page's own reload after a data refresh never opens a closed wizard.
   var autoReload = false;
   try { autoReload = !!sessionStorage.getItem("rfqAutoReload"); } catch (e) {}
   // The wizard opens at step 1 only on the first load of this tab session. Any later load (refresh) reopens the wizard
@@ -476,7 +508,7 @@
   if (firstLoad) wzClear();
   var showAll = /[?&]all=1/.test(location.search); // "Show all RFQ's" link on another page (home.js clears the filters)
   if (showAll) wzClear();
-  if (!showAll && !autoReload && (firstLoad || hadState)) {
+  if (!showAll && (hadState || (firstLoad && !autoReload))) {
     document.body.classList.add("wz-open");
     var restore = !firstLoad;
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { open(restore); }); else open(restore);
