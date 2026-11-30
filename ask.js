@@ -62,7 +62,7 @@ const sameLink = (v) => String(v || "").trim().replace(/^https?:\/\/(www\.)?/i, 
 
 // Which request does the user mean? Only its complete title (the agency's own or the headline shown in the app) or
 // its link (the posting's, or this app's details page). records: the open records (public view).
-// Returns { total, choices: [{ id, title, agency, where, due }] }; several when requests share a title or link.
+// Returns { total, choices: [{ id, title, agency, where, due, heading }] }; several when requests share a title or link.
 function find(text, records) {
   const q = String(text || "").trim().slice(0, MAX_QUESTION);
   let hits = [];
@@ -75,7 +75,8 @@ function find(text, records) {
     const t = sameText(q);
     if (t) hits = records.filter((r) => [r.title, r.plainTitle].some((v) => v && sameText(v) === t));
   }
-  const choice = (r) => { const b = brief(r); return { id: b.id, title: b.title, agency: b.agency, where: b.where, due: b.due }; };
+  const choice = (r) => { const b = brief(r); return { id: b.id, title: b.title, agency: b.agency, where: b.where, due: b.due,
+    heading: { id: r.id, level: r.level, title: r.title, plainTitle: r.plainTitle, scope: r.scope, agency: r.agency, region: r.region } }; }; // heading: what the page needs to word the title as the list does
   return { total: hits.length, choices: hits.slice(0, MAX_CHOICES).map(choice) };
 }
 

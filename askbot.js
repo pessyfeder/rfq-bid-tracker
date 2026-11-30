@@ -19,7 +19,7 @@
   var css = document.createElement("style");
   css.textContent =
     "#ab-btn,#ab{position:fixed;right:20px;z-index:1100;font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif}" + // above the details side panel (1001)
-    "#ab-btn{top:40%;transform:translateY(-50%)}#ab{top:max(16px,calc((100vh - 540px) * .4))}" + // a bit above the middle of the screen
+    "#ab-btn{top:30%;transform:translateY(-50%)}#ab{top:max(16px,calc((100vh - 540px) * .4))}" + // button in the upper third, panel a bit above the middle
     "#ab-btn{border:0;border-radius:18px;background:#4338ca;color:#fff;font-weight:700;padding:11px 18px;cursor:pointer;box-shadow:0 6px 20px rgba(49,46,129,.35)}#ab-btn:hover{background:#312e81}" +
     "#ab-btn::after{content:'';position:absolute;right:14px;top:100%;border-top:11px solid #4338ca;border-left:14px solid transparent}#ab-btn:hover::after{border-top-color:#312e81}" + // the bubble's tail
     "#ab{display:flex;flex-direction:column;width:min(380px,calc(100vw - 24px));height:min(540px,calc(100vh - 32px));background:#fff;color:#1f3347;border:1px solid #d9dcf5;border-radius:14px;overflow:hidden;box-shadow:0 14px 44px rgba(15,23,42,.3)}" +
@@ -38,7 +38,14 @@
     "#ab form{display:flex;gap:6px;padding:8px;border-top:1px solid #e4e4f0}" +
     "#ab textarea{flex:1;min-width:0;resize:none;border:1px solid #d3dbe4;border-radius:8px;padding:7px 9px;font:inherit;color:#1f3347}#ab textarea:focus{outline:2px solid #4338ca55;border-color:#4338ca}" +
     "#ab form button{border:0;border-radius:8px;background:#4338ca;color:#fff;font:inherit;font-weight:600;padding:0 14px;cursor:pointer}#ab form button:disabled{opacity:.5;cursor:default}" +
-    "#ab .ab-foot{padding:0 10px 8px;color:#64748b;font-size:11px}";
+    "#ab .ab-foot{padding:0 10px 8px;color:#64748b;font-size:11px}" +
+    // moved by its header, sized by its edges and corners
+    "#ab .ab-h{cursor:move;touch-action:none;user-select:none}#ab .ab-h button{cursor:pointer}" +
+    "#ab .ab-rs{position:absolute;z-index:1;touch-action:none}" +
+    "#ab .ab-n,#ab .ab-s{left:0;right:0;height:5px;cursor:ns-resize}#ab .ab-e,#ab .ab-w{top:0;bottom:0;width:5px;cursor:ew-resize}" +
+    "#ab .ab-n,#ab .ab-ne,#ab .ab-nw{top:0}#ab .ab-s,#ab .ab-se,#ab .ab-sw{bottom:0}#ab .ab-e,#ab .ab-ne,#ab .ab-se{right:0}#ab .ab-w,#ab .ab-nw,#ab .ab-sw{left:0}" +
+    "#ab .ab-ne,#ab .ab-nw,#ab .ab-se,#ab .ab-sw{width:18px;height:18px;z-index:2}#ab .ab-ne,#ab .ab-sw{cursor:nesw-resize}#ab .ab-nw,#ab .ab-se{cursor:nwse-resize}" +
+    "#ab .ab-se::after{content:'';position:absolute;right:5px;bottom:5px;width:6px;height:6px;border-right:2px solid #8b90c9;border-bottom:2px solid #8b90c9}"; // the visible grip
   document.head.appendChild(css);
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -56,6 +63,67 @@
   box.appendChild(head); box.appendChild(about); box.appendChild(logEl); box.appendChild(form);
   box.appendChild(el("div", "ab-foot", "AI answers can be wrong. Confirm details in the notice."));
   document.body.appendChild(btn); document.body.appendChild(box);
+
+  // Where the user put the panel and how big they made it: { x, y, w, h }, or null for the usual spot. Kept in
+  // localStorage, so it outlasts the conversation. Double-clicking the header goes back to the usual spot.
+  var GEO = "rfqAskBotBox", MIN_W = 280, MIN_H = 320, geo = null;
+  try {
+    var g = JSON.parse(localStorage.getItem(GEO) || "null");
+    if (g && [g.x, g.y, g.w, g.h].every(isFinite)) geo = g;
+  } catch (e) {}
+  function saveGeo() { try { if (geo) localStorage.setItem(GEO, JSON.stringify(geo)); else localStorage.removeItem(GEO); } catch (e) {} }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(v, hi)); }
+  function viewW() { return document.documentElement.clientWidth; }
+  function viewH() { return window.innerHeight; }
+
+  // A smaller window pulls the panel back on screen without forgetting the chosen place.
+  function place() {
+    var s = box.style;
+    if (!geo) { s.left = s.top = s.right = s.width = s.height = ""; return; }
+    var w = Math.min(Math.max(geo.w, MIN_W), viewW()), h = Math.min(Math.max(geo.h, MIN_H), viewH());
+    s.right = "auto"; s.width = w + "px"; s.height = h + "px";
+    s.left = clamp(geo.x, 0, viewW() - w) + "px"; s.top = clamp(geo.y, 0, viewH() - h) + "px";
+  }
+
+  // Follow the pointer from a press on the header (edges "") or on a resize handle (edges like "n" or "se").
+  function grab(handle, edges) {
+    handle.addEventListener("pointerdown", function (down) {
+      if (down.button !== 0 || down.target.closest("button")) return;
+      down.preventDefault(); // no text selection while dragging
+      var r = box.getBoundingClientRect();
+      function move(e) {
+        var dx = e.clientX - down.clientX, dy = e.clientY - down.clientY;
+        if (!dx && !dy && !geo) return; // a plain click leaves the panel in its usual spot
+        var x = r.left, y = r.top, w = r.width, h = r.height;
+        if (!edges) { x = clamp(x + dx, 0, viewW() - w); y = clamp(y + dy, 0, viewH() - h); }
+        if (edges.indexOf("e") >= 0) w = clamp(w + dx, MIN_W, viewW() - x);
+        if (edges.indexOf("s") >= 0) h = clamp(h + dy, MIN_H, viewH() - y);
+        if (edges.indexOf("w") >= 0) { x = clamp(x + dx, 0, r.right - MIN_W); w = r.right - x; }
+        if (edges.indexOf("n") >= 0) { y = clamp(y + dy, 0, r.bottom - MIN_H); h = r.bottom - y; }
+        geo = { x: x, y: y, w: w, h: h };
+        place();
+      }
+      function up() {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("lostpointercapture", up);
+        saveGeo();
+      }
+      handle.setPointerCapture(down.pointerId); // keeps the drag going over the details side panel's frame
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("lostpointercapture", up);
+    });
+  }
+
+  head.title = "Drag to move. Double-click to reset.";
+  grab(head, "");
+  ["n", "s", "e", "w", "ne", "nw", "se", "sw"].forEach(function (edges) {
+    var handle = el("div", "ab-rs ab-" + edges); handle.setAttribute("aria-hidden", "true");
+    box.appendChild(handle);
+    grab(handle, edges);
+  });
+  head.addEventListener("dblclick", function (e) { if (!e.target.closest("button")) { geo = null; saveGeo(); place(); } });
+  window.addEventListener("resize", place);
+  place();
 
   var busy = false, failed = "", run = 0;
   var pick = null; // the last lookup while choosing: { q, total, choices }

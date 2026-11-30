@@ -65,7 +65,8 @@
   .src { margin-top:10px; font-size:13px; text-align:center; }
   .sub { color:var(--mut); margin-top:6px; font-size:13px; }
   .reqs { margin-top:8px; }
-  .reqs .items { margin-bottom:6px; }
+  .reqs .items { margin-bottom:6px; list-style:disc; }
+  .reqsub { margin:0; padding-left:22px; list-style:lower-alpha; }
   .foot { margin-top:36px; font-size:12px; color:var(--mut); }
   html.embed .nav { display:none; }
   html.embed main { max-width:none; padding:20px 22px 48px; }
@@ -269,7 +270,16 @@
     // from the AI-read lines (r.terms), the rule hits in the notice and its documents, and the notice's own key obligations.
     var reqHtml = "";
     (function () {
-      var G = window.REQ_GROUPS || [], list = "", total = 0, said = [];
+      var G = window.REQ_GROUPS || [], total = 0, said = [];
+      // Sub-requirements a-d. A checklist group picks the sub-list; lines with no group are sorted by their wording.
+      var part = { elig: "", submit: "", deliv: "", other: "" };
+      var PART_OF = { certs: "elig", deadline: "submit", delivery: "deliv" };
+      function partFor(t) {
+        if (/eligib|set[- ]?aside|responsible sources|may (submit|bid|quote|propose)|regist|licens/i.test(t)) return "elig";
+        if (/submi|solicitation|hard cop|\b(quotes?|bids?|proposals?|offers?)\b[^.]*\b(due|received|e-?mail|online|electronic)/i.test(t)) return "submit";
+        if (/deliver|\bF\.?O\.?B\b|\bship|completion|period of performance|days after/i.test(t)) return "deliv";
+        return "other";
+      }
       var terms = r.terms || {};
       // Repeats: a line is left out when one earlier bullet already has its words (one may differ in lines of 8+ words).
       // Numbers and "no / not" must always match, so a different quantity, date or line number is never dropped.
@@ -305,19 +315,22 @@
           if (f.why && norm(f.why).indexOf(norm(f.label)) < 0) { li += item(line, f.why); } else if (f.why) { li += item(f.why); } else { li += item(line); }
         });
         if (g.id === "certs") {
-          (r.requires || []).forEach(function (q) { if (!/^\s*no set[- ]?aside/i.test(q)) li += item("Eligibility: " + q); });
+          (r.requires || []).forEach(function (q) { if (!/^\s*no set[- ]?aside/i.test(q)) li += item(q); });
         }
-        list += li;
+        part[PART_OF[g.id] || "other"] += li;
       });
       facts.forEach(function (f) {
         var gid = f.grp || (window.reqGroupOf && window.reqGroupOf(f.label));
         if (G.some(function (g) { return g.id === gid; })) return;
-        list += item((f.kw ? "Possible: " : "") + f.label, f.why && norm(f.why).indexOf(norm(f.label)) < 0 ? f.why : "");
+        var why = f.why && norm(f.why).indexOf(norm(f.label)) < 0 ? f.why : "";
+        part[partFor(f.label + " " + why)] += item((f.kw ? "Possible: " : "") + f.label, why);
       });
-      if (!total || !(r.requires || []).length) list = "<li>" + esc(r.requires == null ? "Eligibility not checked: the notice documents were not read." : "Open to all bidders, as far as the notice says.") + "</li>" + list;
-      (shall || []).forEach(function (s) { if (s && s.text) list += item(s.text, s.ref); });
+      if (!total || !(r.requires || []).length) part.elig = "<li>" + esc(r.requires == null ? "Eligibility not checked: the notice documents were not read." : "Open to all bidders, as far as the notice says.") + "</li>" + part.elig;
+      (shall || []).forEach(function (s) { if (s && s.text) part[partFor(s.text)] += item(s.text, s.ref); });
+      function sublist(label, li) { return '<li><b>' + label + '</b><ul class="items">' + (li || '<li class="na">Not stated in the notice.</li>') + "</ul></li>"; }
+      var list = sublist("Eligibility", part.elig) + sublist("Submission method", part.submit) + sublist("Delivery details", part.deliv) + (part.other ? sublist("Items, specs and other terms", part.other) : "");
       var note = r.aiRead ? "" : (r.docAccess === "none" || !r.scope ? '<p class="small">The notice documents were not read, so this list is limited to what the posting itself states. Open the RFQ doc to check the full specifications, line items and quantities.</p>' : "");
-      reqHtml = '<div class="reqs"><ul class="items">' + list + '</ul>' + '<p class="small">Always confirm against the RFQ document: every line item, specification, quantity, certification and the submission format.</p>' + note + "</div>";
+      reqHtml = '<div class="reqs"><ol class="reqsub">' + list + '</ol>' + '<p class="small">Always confirm against the RFQ document: every line item, specification, quantity, certification and the submission format.</p>' + note + "</div>";
     })();
 
     (function () {
@@ -383,6 +396,6 @@
   }
 })();
 </script>
-<script src="askbot.js?v=20261130e"></script>
+<script src="askbot.js?v=20261130g"></script>
 </body>
 </html>
