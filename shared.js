@@ -225,10 +225,14 @@
       .replace(/\bFY\s?'?\d{2,4}\b/gi, "").replace(/\bFiscal Year\s*\(FY\)\s*\d{2,4}\b/gi, "")
       .replace(/\b(\d)(?:st|nd|rd|th)?\s*QTR\b\.?/gi, function (m, d) { return ({ 1: "1st", 2: "2nd", 3: "3rd", 4: "4th" })[d] + " quarter"; })
       .replace(/\bQTR\b\.?/gi, "quarter")
-      .split(/(\s+)/).map(function (w) {
+      .split(/(\s+)/).map(function (w, i, all) {
         var core = w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
         if (!core || /^\s+$/.test(w)) return w;
-        if (/^\d{5,}$/.test(core) || (/\d/.test(core) && /[A-Za-z]/.test(core) && core.length >= 5 && !/[a-z]{3,}/.test(core) && !/^\d+(st|nd|rd|th)$/i.test(core) && !/^\d+(lbs?|in|ft|mm|cm|kv|hp|gal|oz|kg|psi|gpm|amp|volt)$/i.test(core))) return "";
+        // ordinal ranges ("2nd-4th"), street-grid names ("SE67th") and equipment tags ("AHU-8", "KC-135") are words, not codes
+        if (/^\d+(?:st|nd|rd|th)(?:[-–\/]\d+(?:st|nd|rd|th))+$/i.test(core) || /^(?:N|S|E|W|NE|NW|SE|SW)\d+(?:st|nd|rd|th)$/i.test(core)) return w;
+        // a tag that opens the title, follows "Project" / "Contract", or is a bracketed non-highway ("(BW-9K)") is a job code
+        if (/^[A-Z]{1,4}-\d{1,3}[A-Z]?$/.test(core) && i > 0 && !/^(?:project|proj\.?|contract|solicitation|bid|no\.?|number)$/i.test(all[i - 2] || "") && !(w.charAt(0) === "(" && !/^I-/.test(core))) return w;
+        if (/^\d{5,}$/.test(core) ||(/\d/.test(core) && /[A-Za-z]/.test(core) && core.length >= 5 && !/[a-z]{3,}/.test(core) && !/^\d+(st|nd|rd|th)$/i.test(core) && !/^\d+(lbs?|in|ft|mm|cm|kv|hp|gal|oz|kg|psi|gpm|amp|volt)$/i.test(core))) return "";
         return w;
       }).join("")
       .replace(/\b(?:Project|Proj\.?|Contract|Solicitation|Bid|No\.?|Number|#)\s*[A-Z0-9][\w-]*\d[\w-]*(?:\s+\d{1,4}\b)*/g, "")
@@ -240,7 +244,12 @@
       })
       .replace(/\b(?:FOR|AND|THE|OF|TO|IN|ON|AT|BY|WITH|FROM)\b(?=\s+\S)/g, function (w, off, str) { return off > 0 ? w.toLowerCase() : w; })
       .replace(/,(?=[A-Za-z])/g, ", ");
-    return t.replace(/\s{2,}/g, " ").replace(/\s+([,.;:)])/g, "$1").replace(/\b(?:project|no\.?|number|solicitation|contract|facility|bldg|building)\s*#?\s*$/i, "").replace(/\(\s*\)/g, "").trim();
+    // A label left dangling once its code is gone ("..., Project", "Contract No.", "Bldg #") is dropped. The same word
+    // inside the sentence ("for a transportation facility", "a two-year contract") is part of the headline and stays.
+    return t.replace(/\s{2,}/g, " ").replace(/\s+([,.;:)])/g, "$1")
+      .replace(/(?:\b(?:project|solicitation|contract|bid|bldg|building)\s+)?(?:\bno\.|\bnumber\b|#)\s*#?\s*$/i, "")
+      .replace(/(?:[,;:(]|\s[-–])\s*(?:project|solicitation|contract|facility|bldg|building)\s*$/i, "")
+      .replace(/\(\s*\)/g, "").trim();
   }
   // Requirements written into a notice title ("- Site Visit Required", "SDVOSB - ...", "Mandatory Prebid/Site Visit, 5% Security, ...",
   // "MBE, WBE and Sdvob Subcontractor Procurement for ...") are NOT part of what is being bought. ONE table drives both sides, so
@@ -358,7 +367,7 @@
           .replace(new RegExp("\\b(?:the\\s+)?State of " + q + "(?:'s)?\\s+", "gi"), "state ")
           .replace(new RegExp("\\b" + q + "'s\\s+", "gi"), "")
           .replace(new RegExp("\\b" + q + "\\s+(?=state (?:government|agenc|employee))", "gi"), "")
-          .replace(new RegExp("(?<!\\bof )(?<!\\bState of )\\b" + q + "\\s+(?!State\\b)(?=[A-Za-z])", "gi"), "");
+          .replace(new RegExp("(?<!\\bof )(?<!\\bState of )(?<!\\b(?:North|South|East|West|Central|Northern|Southern|Eastern|Western|Northeast|Northwest|Southeast|Southwest) )\\b" + q+ "\\s+(?!State\\b)(?=[A-Za-z])", "gi"), "");
       }
       // a city or town named only as the buyer: ", City of Lowell" / "for City of Salem" / "the City of Medford's ordinances"
       t = t.replace(/\s*,\s*(?:City|Town) of [A-Z][\w.' -]*?$/, "").replace(/\s+for\s+(?:the\s+)?(?:City|Town) of [A-Z][\w.' -]*?$/, "")
@@ -379,7 +388,7 @@
     t = stripNoise(t);
     t = t.replace(/\s*(?:\.{2,}|…)+\s*$/, "");   // headlines never end in a trailing "..." (the dangling "for the" is dropped below)
     t = t.replace(/\s+([,.;:])/g, "$1").replace(/(^|\s)[,;:]+\s*/g, "$1").replace(/\s{2,}/g, " ").replace(/^[-–|]\s*/, "").replace(/(?:\s+(?:for|in|at|of|the|and|to|by|with|-|–))+\s*$/i, "").replace(/[,;:\s-]+$/, "").trim();
-    t = t.replace(/&(?=[A-Za-z])/g, "& ");
+    t = t.replace(/(?<!\b[A-Za-z]{1,2})&(?=[A-Za-z])/g, "& ");   // "R&D", "O&M", "A&E" stay closed up
     if ((t.match(/\(/g) || []).length > (t.match(/\)/g) || []).length) t += ")";   // title cut off mid-parenthesis
     if (t.length < 8) t = orig.replace(/^not clear from the listing:\s*/i, "");
     // an acronym that opens the title (STC, SCDOT, IT) stays in capitals when the source wrote it that way

@@ -16,6 +16,7 @@ const vm = require("vm");
 const { spawn } = require("child_process");
 const { computeFacts } = require("./facts");
 const feed = require("./service/feed");
+const { ask } = require("./ask");
 
 const ROOT = __dirname;
 const DATA = path.join(ROOT, "data");
@@ -333,7 +334,7 @@ function statesHealth(sourceId) {
 
 // The human page (index.html + live-*.js) is served to this machine only: statuses and bid interest
 // are private.
-const STATIC_OK = /^\/(index\.html|explore\.html|profile\.html|facts\.js|chips\.js|wizard\.js|home\.js|shared\.js|data\.js|sample-data\.js|live-(nyc|sam|states)\.js)?$/;
+const STATIC_OK = /^\/(index\.html|explore\.html|profile\.html|facts\.js|chips\.js|wizard\.js|home\.js|shared\.js|askbot\.js|data\.js|sample-data\.js|live-(nyc|sam|states)\.js)?$/;
 const PAGE_HEADERS = {
   // Defence in depth: no remote scripts or styles, no framing by other sites (our own side panel frames the details page), no base-tag or form hijacking. NOTE: 'unsafe-inline' is still allowed for scripts and styles because the pages use inline <script> blocks and onerror= handlers, so this does NOT stop injected inline script; escaping agency text is the real defence. Tightening that means moving the inline scripts into files and using a nonce or hash.
   "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
@@ -411,6 +412,32 @@ function serveStatic(req, res, pathname) {
   res.end(buf);
 }
 
+// ---- "Ask me anything" (ask.js) ------------------------------------------------------------------
+let asking = 0;
+const ASK_MAX_AT_ONCE = 2, ASK_MAX_BYTES = 64 * 1024;
+function handleAsk(req, res) {
+  let size = 0, tooBig = false; const parts = [];
+  req.on("data", (b) => { size += b.length; if (size > ASK_MAX_BYTES) tooBig = true; else parts.push(b); });
+  req.on("end", async () => {
+    if (tooBig) return send(res, 413, { error: "question too long" });
+    let body; try { body = JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { return send(res, 400, { error: "malformed request" }); }
+    loadDotEnv();
+    const key = process.env.ANTHROPIC_API_KEY;
+    if (!key) return send(res, 503, { error: "The assistant needs ANTHROPIC_API_KEY (in .env) to answer." });
+    if (asking >= ASK_MAX_AT_ONCE) return send(res, 429, { error: "Still answering another question. Try again in a moment." });
+    asking++;
+    try {
+      const records = feed.query(state, new URLSearchParams(), { unlimited: true }).rfqs;
+      const byId = (id) => (Object.hasOwn(state.records, id) ? feed.publicRecord(state.records[id]) : null);
+      send(res, 200, await ask(body || {}, records, byId, key));
+    } catch (e) {
+      if (e.status === 400) return send(res, 400, { error: e.message });
+      log("ask failed: " + e.message);
+      send(res, 502, { error: "The assistant could not answer just now. Please try again." });
+    } finally { asking--; }
+  });
+}
+
 const server = http.createServer((req, res) => {
   try {
     const url = new URL(req.url, "http://x");
@@ -440,6 +467,12 @@ const server = http.createServer((req, res) => {
         let id; try { id = decodeURIComponent(one[1]); } catch { return send(res, 400, { error: "malformed id" }); } // a stray "%" is the caller's mistake, not a server error
         const rec = Object.hasOwn(state.records, id) ? state.records[id] : null; // not inherited keys like "constructor"
         return rec ? send(res, 200, feed.publicRecord(rec)) : send(res, 404, { error: "no such request" });
+      }
+      if (p === "/api/ask" && req.method === "POST") {
+        // Costs Anthropic spend: this machine only, and only from our own page (same-origin JSON request).
+        let oh = null; try { oh = new URL(req.headers.origin).host; } catch {}
+        if (!local || oh !== req.headers.host || !/^application\/json\b/i.test(req.headers["content-type"] || "")) return send(res, 403, { error: "the assistant only works from this machine's own page" });
+        return handleAsk(req, res);
       }
       if (p === "/api/refresh" && req.method === "POST") {
         // Costs SAM quota and Anthropic spend, so it is gated. With REFRESH_TOKEN set, a matching

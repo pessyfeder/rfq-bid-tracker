@@ -173,7 +173,7 @@
 
 <script src="data.js?v=20261121a"></script>
 <script src="sample-data.js?v=20261121b"></script>
-<script src="facts.js?v=20261130d"></script>
+<script src="facts.js?v=20261130n"></script>
 <script src="chips.js?v=4"></script>
 <script src="wizard.js?v=20261130k"></script>
 <script src="live-sam.js?v=20261121a" onerror="void 0"></script>
@@ -465,7 +465,7 @@
         // otherwise leave the banner as it is: it only goes away when the user clicks its x
         return;
       }
-      if (was) { if (window.saveUiState) window.saveUiState(); try { sessionStorage.setItem("rfqAutoReload", "1"); } catch (e) {} location.reload(); return; }
+      if (was) { if (window.askBotBusy && window.askBotBusy()) return; /* reload after the answer arrives */ if (window.saveUiState) window.saveUiState(); try { sessionStorage.setItem("rfqAutoReload", "1"); } catch (e) {} location.reload(); return; }
       var pr = problems(st), notes = pr.failed.concat(retryNotes(st), pr.skipped);
       // Old data, e.g. the PC was off for days and no refresh has succeeded since. dataAsOf = the oldest source's last good fetch.
       var ageH = st.dataAsOf ? (Date.now() - Date.parse(st.dataAsOf)) / 3600000 : 0, old = ageH > STALE_HOURS;
@@ -487,7 +487,8 @@
   poll(); setInterval(poll, 5000);
 })();
 </script>
-<script src="shared.js?v=20261130h"></script>
+<script src="shared.js?v=20261130n"></script>
 <script src="home.js?v=20261130g"></script>
+<script src="askbot.js?v=20261130a"></script>
 </body>
 </html>

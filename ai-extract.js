@@ -121,6 +121,12 @@ function stripHtml(s) {
 }
 
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+// For sentences a reader sees: the model often runs past the length it was asked for, so the limit is generous and an
+// over-long line ends at a whole word with "…", never mid-word.
+const clip = (v, max) => {
+  const t = typeof v === "string" ? v.trim() : "";
+  return t.length <= max ? t : t.slice(0, max).replace(/\s+\S*$/, "").replace(/[\s,;:(\/-]+$/, "") + "…";
+};
 
 function validate(o) {
   if (!o || typeof o !== "object") return null;
@@ -129,7 +135,7 @@ function validate(o) {
     requires = o.requires.map((x) => str(x, 90)).filter(Boolean).slice(0, 8);
   }
   const shall = (Array.isArray(o.shall) ? o.shall : [])
-    .map((s) => ({ text: str(s && s.text, 300), ref: str(s && s.ref, 40) }))
+    .map((s) => ({ text: clip(s && s.text, 500), ref: str(s && s.ref, 40) }))
     .filter((s) => s.text)
     .slice(0, 5);
   const naics = /^\d{6}$/.test(str(o.naics, 6)) ? str(o.naics, 6) : "";
@@ -137,9 +143,9 @@ function validate(o) {
   const terms = {};
   for (const k of ["specs", "deadline", "delivery", "payment", "certs"]) {
     const a = o.terms && Array.isArray(o.terms[k]) ? o.terms[k] : [];
-    terms[k] = a.map((x) => str(x, 160)).filter(Boolean).slice(0, 5);
+    terms[k] = a.map((x) => clip(x, 400)).filter(Boolean).slice(0, 5);
   }
-  return { requires, scope: str(o.scope, 260), shall, naics, dueDate, terms };
+  return { requires, scope: clip(o.scope, 400), shall, naics, dueDate, terms };
 }
 
 // html: raw solicitation text (HTML or plain). Returns {requires, scope, shall} or null if it could not be read.

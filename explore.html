@@ -78,9 +78,9 @@
 <main>
   <div id="page">Loading&hellip;</div>
 </main>
-<script src="facts.js?v=20261130d"></script>
+<script src="facts.js?v=20261130n"></script>
 <script src="sample-data.js"></script>
-<script src="shared.js?v=20261130h"></script>
+<script src="shared.js?v=20261130n"></script>
 <script>
 (function () {
   var sel = document.getElementById("navsel");
@@ -153,8 +153,15 @@
     fail(e.message && !/Failed to fetch/i.test(e.message) ? e.message : "Could not reach the service. Is it running?");
   });
 
+  // Records read before ai-extract.js cut at whole words hold lines sliced mid-word at exactly the old limit (160 for
+  // checklist lines, 300 for key obligations). The rest of the text was never saved: drop the broken word and show "…".
+  function mend(t, cap) {
+    return typeof t === "string" && t.length === cap && !/[.!?)"'…]$/.test(t) ? t.replace(/\s+\S*$/, "").replace(/[\s,;:(\/-]+$/, "") + "…" : t;
+  }
+
   function draw(r, shallFull) {
-    var shall = shallFull || r.shall || [];
+    var shall = (shallFull || r.shall || []).map(function (s) { return s && s.text ? Object.assign({}, s, { text: mend(s.text, 300) }) : s; });
+    if (r.terms) Object.keys(r.terms).forEach(function (k) { if (Array.isArray(r.terms[k])) r.terms[k] = r.terms[k].map(function (t) { return mend(t, 160); }); });
     var title = nice(r.title), plain = "";
     // the same plain-language headline the list shows (shared.js listTitle)
     try { var lt = window.listTitle ? window.listTitle(r) : (r.plainTitle || ""); if (lt && lt !== title) plain = lt; } catch (e) { if (r.plainTitle && r.plainTitle !== r.title) plain = r.plainTitle; }
@@ -376,5 +383,6 @@
   }
 })();
 </script>
+<script src="askbot.js?v=20261130a"></script>
 </body>
 </html>

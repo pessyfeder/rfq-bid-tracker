@@ -75,9 +75,13 @@
     text = raw.replace(/\s+/g, " ").trim();
     var max = 120;
     // The sentence holding the match: from the previous ". " to the next one.
+    // A ". " after an abbreviation ("F.O.B.", "R.S.", "No.") or before a lowercase word does not end the sentence.
+    function stop(i) { return !/^[a-z]/.test(text.slice(i + 2)) && !/\b(?:[A-Za-z]|Nos?|St|Ft|Mt|Dr|Inc|Co|Corp|Ltd|Ave|Blvd|Rd|Bldg|Dept|approx|vs)$/.test(text.slice(0, i)); }
     var start = text.lastIndexOf(". ", at);
+    while (start >= 0 && !stop(start)) start = start ? text.lastIndexOf(". ", start - 1) : -1;
     start = start < 0 ? 0 : start + 2;
     var end = text.indexOf(". ", at);
+    while (end >= 0 && !stop(end)) end = text.indexOf(". ", end + 1);
     end = end < 0 ? text.length : end + 1;
     var s = text.slice(start, end);
     if (s.length <= max) return s;
