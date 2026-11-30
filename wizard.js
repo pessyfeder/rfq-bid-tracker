@@ -47,6 +47,8 @@
     ["none", "No stated value"], ["custom", "Custom amount…"]];
   // Eligibility choices (step 4), shared with the main page's set-aside filter. nothing ticked = no restriction.
   var ASIDE_OPTS = [["open", "Open to all (no set-aside found)"], ["small", "Small business set-aside"], ["vet", "Veteran-owned (SDVOSB)"], ["women", "Women-owned (WOSB)"], ["other", "HUBZone, 8(a), minority-owned"]];
+  // Discover Group is a small business with no other set-aside certification: unrestricted and small-business bids are pre-selected.
+  var DG_ASIDE = ["open", "small"];
   var RANGES = { under50: [null, 49999.99], mid: [50000, 500000], over500: [500000.01, null], over1m: [1000000, null], over5m: [5000000, null], over10m: [10000000, null], over50m: [50000000, null], over100m: [100000000, null] };
   function num(x) { x = parseFloat(String(x == null ? "" : x).replace(/[$,\s]/g, "")); return isFinite(x) && x >= 0 ? x : null; }
   // Does a bid with value v (number or null) pass the filter f = { value, vmin, vmax }?
@@ -164,14 +166,6 @@
     ".wz-side-sec>ul{max-height:7.8em;overflow-y:auto;overflow-x:hidden;padding-right:4px}" +
     ".wz-side-sel::-webkit-scrollbar,.wz-side-sec>ul::-webkit-scrollbar{width:10px}.wz-side-sel::-webkit-scrollbar-track,.wz-side-sec>ul::-webkit-scrollbar-track{background:#e5e9f0;border-radius:5px}.wz-side-sel::-webkit-scrollbar-thumb,.wz-side-sec>ul::-webkit-scrollbar-thumb{background:#8795a8;border-radius:5px;border:2px solid #e5e9f0}" +
     "@supports(-moz-appearance:none){.wz-side-sel,.wz-side-sec>ul{scrollbar-width:auto;scrollbar-color:#8795a8 #e5e9f0}}" +
-    ".bt-fab{position:fixed;right:22px;top:70px;z-index:20;display:flex;align-items:center;gap:8px;padding:10px 18px 10px 12px;border:0;border-radius:999px;background:#1e3a5f;color:#fff;font:600 14px system-ui,-apple-system,'Segoe UI',sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(15,39,66,.35)}.bt-fab:hover{background:#16304f}.bt-fab svg{width:30px;height:30px;flex:none}" +
-    ".bt-panel{position:fixed;right:22px;top:70px;z-index:21;width:360px;max-width:calc(100vw - 24px);max-height:calc(100vh - 90px);display:flex;flex-direction:column;background:#fff;color:#1f2937;border:1px solid #b8c2cf;border-radius:12px;box-shadow:0 8px 28px rgba(15,23,42,.28);font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;overflow:hidden}" +
-    ".bt-head{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#1e3a5f;color:#fff;font-weight:600}.bt-head svg{width:30px;height:30px;flex:none}.bt-head span{flex:1}.bt-head button{border:0;background:none;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:0 4px}" +
-    ".bt-log{flex:1 1 auto;min-height:120px;overflow:auto;padding:8px 12px}.bt-form{padding:10px 12px;border-top:1px solid #e5e9f0;background:#f7f9fb}.bt-form label{display:block;font-size:12px;font-weight:600;color:#64748b;margin:0 0 3px}" +
-    ".bt-clear{margin-left:auto;margin-right:8px;font-size:12px;color:#fff;opacity:.85;text-decoration:underline;cursor:pointer}.bt-clear:hover{opacity:1}" +
-    ".bt-row{display:flex;gap:6px;margin-bottom:8px}.bt-row input,.bt-form textarea{flex:1;min-width:0;font:inherit;padding:7px 9px;border:1px solid #c5cdd8;border-radius:6px;box-sizing:border-box}.bt-form textarea{width:100%;resize:vertical;margin-bottom:6px}.bt-row input:focus,.bt-form textarea:focus{outline:2px solid #1e3a5f33;border-color:#1e3a5f}" +
-    ".bt-form button{font:inherit;font-size:13px;font-weight:500;padding:7px 12px;border-radius:6px;border:1px solid #b8c2cf;background:#fff;color:#1f2937;cursor:pointer}.bt-form button.pri{background:#1e3a5f;border-color:#1e3a5f;color:#fff}.bt-form button:disabled{opacity:.5;cursor:default}.bt-go{width:100%}" +
-    ".wz-msg{background:#f0f4f9;border-radius:6px;padding:8px 10px;margin:6px 28px 6px 0;font-size:13px}.wz-msg.me{background:#1e3a5f;color:#fff;margin:6px 0 6px 28px}.wz-msg .pri{margin-top:6px;padding:4px 12px;font-size:13px}.wz-msg .wz-note{font-size:12px}" +
     "@media(max-width:900px){.wz-side{flex:1 1 660px;contain:none;max-height:420px}}" +
     ".match-chip{display:inline-block;background:#e3f4ea;color:#1d7a46;border-radius:4px;padding:1px 6px;margin:0 6px 0 0;font-size:12px;font-weight:600;cursor:help}";
   document.head.appendChild(css);
@@ -190,29 +184,33 @@
     var cur = load() || {};
     // Only real bid categories ("c:..." ids) are listed. Older saves held the retired "My products" ids; those, or no save at all,
     // mean "start from the categories that apply to Discover Group".
-    var oldCats = cur.cats || [], pend = !cur.catsV || oldCats.some(function (i) { return String(i).slice(0, 2) !== "c:"; }); // only saves from before catsV (or none) start from the defaults; a newer save, even an empty "all categories" one, is kept as it was
+    // Saves older than catsV 3 with nothing ticked also get the Discover Group defaults; from 3 on, an empty choice is kept.
+    var oldCats = cur.cats || [], old = !(cur.catsV >= 3), pend = !cur.catsV || (old && !oldCats.length) || oldCats.some(function (i) { return String(i).slice(0, 2) !== "c:"; });
     var d = { cats: oldCats.filter(function (i) { return String(i).slice(0, 2) === "c:"; }), extra: cur.extra || "",
-      src: (cur.src || SOURCES.map(function (s) { return s.id; })).slice(), reg: migrateReg(cur.reg || []), value: toArr(cur.value), aside: toArr(cur.aside), vmin: cur.vmin || "", vmax: cur.vmax || "" };
+      src: (cur.src || SOURCES.map(function (s) { return s.id; })).slice(), reg: migrateReg(cur.reg || []), value: toArr(cur.value), aside: old && !toArr(cur.aside).length ? DG_ASIDE.slice() : toArr(cur.aside), vmin: cur.vmin || "", vmax: cur.vmax || "" };
     close();
     back = document.createElement("div"); back.className = "wz-back";
     document.body.insertBefore(back, document.body.firstChild); document.body.classList.add("wz-open"); window.scrollTo(0, 0);
 
     var openDd = false;
-    // Every category: the product types (pre-selected) plus every category the bids themselves carry (not pre-selected).
+    // Every category the bids carry; the ones matching what discovergroup.net sells start out ticked.
     var ALL = [], openG = {};
-    // Does a category apply to Discover Group? Its title mentions something Discover sells, or it sits in a goods group it sells from.
-    // Discover sells goods, not services, so service-type categories are left unticked.
-    var DG_GROUPS = ["Goods - Electronics & electrical", "Goods - Wholesale & supplies"];
-    var DG_RES = null;
-    function applies(o) {
-      if (!DG_RES) DG_RES = CATS.reduce(function (a, c) { return a.concat(c.kw); }, []).map(function (k) { return new RegExp("\\b" + esc(k).replace(/\s+/g, "\\s+") + "(?:s|es)?\\b", "i"); });
-      if (/\bserv(ice|ices)\b|\bsvcs\b|maintenance|leased space|surgical|\bvans?\b|minivan/i.test(o.label) && !/suppl|equipment|product|manufactur/i.test(o.label)) return false;
-      return DG_GROUPS.indexOf(o.group) >= 0 || DG_RES.some(function (re) { return re.test(o.label); });
-    }
+    // The bid categories matching what discovergroup.net says it sells: computer technology, office equipment, ink and toner,
+    // consumer electronics, cleaning / breakroom / janitorial products, sporting goods, wholesale. Goods only, no services.
+    var DG_CATS = ["Info Technology", "Information Technology", "Information technology (IT)", "IT, broadcasting and telecommunications",
+      "Audio/Video", "Audio and Video Equipment Manufacturing", "Radio, TV and Wireless Equipment Manufacturing", "Other Communications Equipment Manufacturing",
+      "Other Electronic Component Manufacturing", "Electronic components; Electrical systems and lighting", "Electrical systems and lighting",
+      "Office & Residential Furniture, Supplies & Equipment", "Office or work chair", "Furniture and furnishings",
+      "Cleaning equipment and supplies", "Cleaning equipment and supplies; Paper materials and products (+3 more)",
+      "Sports and recreational equipment", "Sports and recreational equipment; Apparel and personal care", "Wholesale Trade"];
+    function applies(o) { return DG_CATS.indexOf(o.label) >= 0; }
     function loadAll() {
       // Every bid category, in its own group; groups start collapsed so the long list stays usable.
       try { ALL = (window.RFQExtraCats ? window.RFQExtraCats() : []).map(function (o) { return { v: o.v, label: o.label, group: o.group }; }); } catch (e) { ALL = []; }
-      if (pend && ALL.length) pend = false; // nothing is pre-selected; the user picks their own categories
+      if (pend && ALL.length) { // first time the list is known: tick what applies to Discover Group and open those groups
+        ALL.forEach(function (o) { if (applies(o)) { if (d.cats.indexOf(o.v) < 0) d.cats.push(o.v); openG[o.group] = true; } });
+        pend = false;
+      }
     }
     loadAll();
     function label() { return d.cats.length ? d.cats.length + " of " + ALL.length + " selected" : "All categories"; }
@@ -275,7 +273,7 @@
     function aLabel() { return multiLabel(ASIDE_OPTS, d.aside, "Anyone"); }
     function drawA() {
       back.innerHTML = "<div class='wz' role='dialog' aria-modal='true' aria-label='Setup'><p class='wz-step'>Step 4</p><h2>Which eligibility criteria would you like to see?</h2>" +
-        "<p class='wz-note'>Some bids are reserved for certain businesses. Pick the eligibility you want to see. Change it any time.</p>" +
+        "<p class='wz-note'>Some bids are reserved for certain businesses. Open to all and small business bids are pre-selected for Discover Group. Change it any time.</p>" +
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='atoggle' aria-expanded='" + openA + "'><span>" + h(aLabel()) + "</span><span>&#9662;</span></button>" +
         (openA ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='anone'>" + ((d.aside.length >= ASIDE_OPTS.length) ? "Clear all" : "Select all") + "</button></div>" + ASIDE_OPTS.map(function (o) {
           return "<label class='wz-row'><input type='checkbox' data-apick='" + h(o[0]) + "'" + (d.aside.indexOf(o[0]) >= 0 ? " checked" : "") + "> <span>" + h(o[1]) + "</span></label>";
@@ -326,7 +324,6 @@
         el.innerHTML = "<details open class='wz-sel-box'><summary>Your selections</summary><div class='wz-side-sel'></div></details>";
         back.appendChild(el);
       }
-      botUi();
       // Each section is its own collapsible <details>; remember which ones the user opened/closed across rebuilds.
       var box = el.querySelector(".wz-side-sel");
       if (!box.dataset.w) { box.dataset.w = "1"; box.addEventListener("click", function (e) { var s = e.target.closest && e.target.closest("summary"); if (s && s.parentNode.dataset.i) sideOpen[s.parentNode.dataset.i] = !s.parentNode.open; }); }
@@ -336,157 +333,13 @@
       }).join("");
     }
 
-    // ---------- helper bot ----------
-    // Runs entirely in this browser: reads a plain-English description of the business and suggests categories,
-    // locations and eligibility. It only suggests; nothing changes until "Use these" is pressed.
-    var STOP = {}; "the and for our we you your with that this from are have has sell selling sale business company provide providing products product service services goods other supply work based also mostly mainly into like all any new".split(" ").forEach(function (w) { STOP[w] = 1; });
-    function stem(w) {
-      w = String(w).toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (w.length > 4) { if (/ies$/.test(w)) w = w.slice(0, -3) + "y"; else if (/(ses|xes|ches|shes)$/.test(w)) w = w.slice(0, -2); else if (/s$/.test(w) && !/ss$/.test(w)) w = w.slice(0, -1); }
-      return w;
-    }
-    var SYN = [
-      [/food|cater|restaurant|grocer|meal|snack|beverage/, ["food", "meal", "beverage", "grocery"]],
-      [/construct|contractor|building|roof|plumb|electrician|hvac/, ["construction", "building", "repair", "electrical"]],
-      [/clean|janitor|custodial|sanitiz/, ["janitorial", "cleaning", "sanitation"]],
-      [/medical|health|pharma|clinic|hospital|nurs/, ["medical", "health", "pharmaceutical", "drug"]],
-      [/software|\bit\b|computer|cyber|tech|network|laptop|server/, ["computer", "software", "information", "technology", "network"]],
-      [/vehicle|truck|\bauto|\bcars?\b|fleet|tire/, ["vehicle", "automotive", "truck"]],
-      [/office|furniture|stationery|desk/, ["office", "furniture"]],
-      [/print|toner|\bink\b|copier/, ["printing", "printer", "toner"]],
-      [/uniform|clothing|apparel|textile|boots/, ["clothing", "uniform", "apparel", "textile"]],
-      [/security|guard|surveillance|alarm/, ["security", "safety", "surveillance"]],
-      [/landscap|lawn|grounds|\btrees?\b/, ["landscaping", "grounds", "lawn"]],
-      [/consult|training|staffing|professional/, ["consulting", "professional", "training", "management"]],
-      [/\broad|paving|highway|bridge|concrete|asphalt/, ["road", "highway", "paving", "bridge", "concrete"]],
-      [/tools?\b|hardware|fastener/, ["tools", "hardware"]]
-    ];
-    var ASIDE_RE = [["vet", /veteran|sdvosb|\bvosb\b/i], ["women", /\bwom[ae]n|\bwosb\b|female/i], ["small", /small business|\bsmb\b|small (company|shop|firm)/i], ["other", /hubzone|8\(a\)|\b8a\b|minority/i]];
-    var REG_RE = [["fed", /sam\.gov|\bsam\b/i], ["nyc", /passport/i], ["pa", /emarketplace/i], ["tx", /cmbl|\bcentralized master/i]];
-    function suggest(text, site) {
-      var low = text.toLowerCase(), terms = {}, s = { cats: [], where: [], aside: [], reg: [], all: false };
-      low.split(/[^a-z0-9]+/).forEach(function (w) { var t = stem(w); if (t.length > 2 && !STOP[t]) terms[t] = 1; });
-      SYN.forEach(function (x) { if (x[0].test(low)) x[1].forEach(function (w) { terms[stem(w)] = 1; }); });
-      CATS.forEach(function (c) {
-        if (c.kw.some(function (k) { return new RegExp("\\b" + esc(k).replace(/\s+/g, "\\s+") + "(?:s|es)?\\b").test(low); }))
-          c.kw.forEach(function (k) { k.split(" ").forEach(function (w) { var t = stem(w); if (!STOP[t]) terms[t] = 1; }); });
-      });
-      loadAll();
-      var hits = [];
-      ALL.forEach(function (o) {
-        var lt = {}, sc = 0; o.label.split(/[^A-Za-z0-9]+/).forEach(function (w) { lt[stem(w)] = 1; });
-        for (var t in terms) if (lt[t]) sc++;
-        if (sc >= (site ? 2 : 1)) hits.push({ v: o.v, label: o.label, sc: sc });
-      });
-      hits.sort(function (a, b) { return b.sc - a.sc; });
-      s.cats = hits.slice(0, site ? 25 : 40);
-      loadJ();
-      if (site) return finishSite(s, text);
-      if (/nationwide|all states|anywhere|everywhere|across the (us|country)/.test(low)) s.all = true;
-      else J.forEach(function (o) {
-        var nm = String(o.label).replace(/\(.*?\)/g, "").trim().toLowerCase();
-        if (nm && new RegExp("\\b" + esc(nm) + "\\b").test(low) || (/federal/i.test(o.label) && /federal|sam\.gov|government/.test(low))) s.where.push(o);
-      });
-      ASIDE_RE.forEach(function (x) { if (x[1].test(text)) s.aside.push(x[0]); });
-      REG_RE.forEach(function (x) { if (x[1].test(text)) s.reg.push(x[0]); });
-      return s;
-    }
-    function finishSite(s, text) { // a website says what a company sells, not where it bids: only eligibility and registrations are read from it
-      ASIDE_RE.forEach(function (x) { if (x[1].test(text)) s.aside.push(x[0]); });
-      REG_RE.forEach(function (x) { if (x[1].test(text)) s.reg.push(x[0]); });
-      return s;
-    }
-    function names(arr, max) { var n = arr.length; return arr.slice(0, max).join(", ") + (n > max ? " and " + (n - max) + " more" : ""); }
-    var chat = [{ me: false, text: "Hi! Enter your website and I'll read it to suggest request categories. Or just describe your business below." }];
-    function botLog() {
-      var log = back && back.querySelector(".bt-log"); if (!log) return;
-      log.innerHTML = chat.map(function (m, i) {
-        var body = m.html || h(m.text);
-        if (m.sug && !m.done) body += "<div><button type='button' class='pri' data-b='apply' data-m='" + i + "'>Use these</button></div>";
-        if (m.done) body += "<div class='wz-note'>Applied.</div>";
-        return "<div class='wz-msg" + (m.me ? " me" : "") + "'>" + body + "</div>";
-      }).join("");
-      log.scrollTop = log.scrollHeight;
-    }
-    var ICON = "<svg viewBox='0 0 32 32' aria-hidden='true'><line x1='16' y1='3' x2='16' y2='8' stroke='#fff' stroke-width='2' stroke-linecap='round'/><circle cx='16' cy='3.5' r='2' fill='#fbbf24'/><rect x='4' y='8' width='24' height='17' rx='6' fill='#fff'/><circle cx='11.5' cy='16' r='2.6' fill='#1e3a5f'/><circle cx='20.5' cy='16' r='2.6' fill='#1e3a5f'/><path d='M12 21.2q4 2.4 8 0' stroke='#1e3a5f' stroke-width='1.8' fill='none' stroke-linecap='round'/><rect x='1' y='13' width='3' height='6' rx='1.5' fill='#fff'/><rect x='28' y='13' width='3' height='6' rx='1.5' fill='#fff'/></svg>";
-    var botOpen = false, reading = false;
-    // The icon button (always visible) and the chat panel it opens. Rebuilt with the wizard page; chat history is kept in `chat`.
-    function botUi() {
-      var f = back.querySelector(".bt-fab"), pn = back.querySelector(".bt-panel");
-      if (botOpen && !pn) {
-        if (f) f.remove();
-        pn = document.createElement("div"); pn.className = "bt-panel"; pn.setAttribute("role", "dialog"); pn.setAttribute("aria-label", "Helper bot");
-        pn.innerHTML = "<div class='bt-head'>" + ICON + "<span>Helper bot</span><a href='#' class='bt-clear' data-b='clear'>Clear chat</a><button type='button' data-b='close' aria-label='Close helper bot'>&times;</button></div>" +
-          "<div class='bt-log' aria-live='polite'></div><div class='bt-form'><label for='bt-site'>Your website</label>" +
-          "<div class='bt-row'><input id='bt-site' class='bt-site' type='text' inputmode='url' placeholder='yourcompany.com' autocomplete='url'><button type='button' class='pri' data-b='site'" + (reading ? " disabled" : "") + ">" + (reading ? "Reading&hellip;" : "Read it") + "</button></div>" +
-          "<label for='bt-in'>Or describe your business</label><textarea id='bt-in' rows='2' class='bt-in' placeholder='e.g. We sell laptops and toner to schools. Veteran-owned.'></textarea>" +
-          "<button type='button' class='pri bt-go' data-b='ask'>Suggest options</button></div>";
-        back.appendChild(pn); botLog();
-      } else if (!botOpen && !f) {
-        if (pn) pn.remove();
-        f = document.createElement("button"); f.type = "button"; f.className = "bt-fab"; f.setAttribute("data-b", "open"); f.setAttribute("aria-label", "Open helper bot");
-        f.innerHTML = ICON + "<span>Helper bot</span>"; back.appendChild(f);
-      }
-    }
-    function botClear() { chat.length = 1; botLog(); } // keep only the greeting
-    function botSay(m) { chat.push(m); botLog(); }
-    function botSite() {
-      var box = back.querySelector(".bt-site"), url = (box && box.value || "").trim(); if (!url || reading) return;
-      chat.push({ me: true, text: url }); reading = true; botLog();
-      var go = back.querySelector("[data-b='site']"); if (go) { go.disabled = true; go.textContent = "Reading\u2026"; }
-      var done = function () { reading = false; var g = back && back.querySelector("[data-b='site']"); if (g) { g.disabled = false; g.textContent = "Read it"; } };
-      fetch("/api/site-text?url=" + encodeURIComponent(url)).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
-        done(); if (!back) return;
-        if (!x.ok) return botSay({ me: false, text: (x.j && x.j.error) || "I could not read that website." });
-        var s = suggest(x.j.text, true), lines = [];
-        if (s.cats.length) lines.push("<b>Categories (" + s.cats.length + "):</b> " + h(names(s.cats.map(function (o) { return o.label; }), 5)));
-        if (s.aside.length) lines.push("<b>Eligibility:</b> " + h(names(s.aside.map(function (v) { for (var i = 0; i < ASIDE_OPTS.length; i++) if (ASIDE_OPTS[i][0] === v) return ASIDE_OPTS[i][1]; return v; }), 5)));
-        if (s.reg.length) lines.push("<b>Registered with:</b> " + h(names(s.reg.map(function (v) { var o = SOURCES.filter(function (q) { return q.id === v; })[0]; return o ? o.label : v; }), 5)));
-        if (lines.length) botSay({ me: false, html: "I read <b>" + h(x.j.title || x.j.site) + "</b>. Here is what I would suggest:<br>" + lines.join("<br>") + "<br><span class='wz-note'>Websites do not say where you bid, so locations are left to you.</span>", sug: s });
-        else botSay({ me: false, text: "I read the site but could not match it to any category. Try describing what you sell instead." });
-      }, function () { done(); botSay({ me: false, text: "I could not reach the website reader. It needs the tracker service running. You can describe your business instead." }); });
-    }
-    function botAsk() {
-      var box = back.querySelector(".bt-in"), text = (box.value || "").trim(); if (!text) return;
-      box.value = "";
-      chat.push({ me: true, text: text });
-      var s = suggest(text), lines = [];
-      if (s.cats.length) lines.push("<b>Categories (" + s.cats.length + "):</b> " + h(names(s.cats.map(function (o) { return o.label; }), 5)));
-      if (s.all) lines.push("<b>Locations:</b> all");
-      else if (s.where.length) lines.push("<b>Locations:</b> " + h(names(s.where.map(function (o) { return o.label; }), 5)));
-      if (s.aside.length) lines.push("<b>Eligibility:</b> " + h(names(s.aside.map(function (v) { for (var i = 0; i < ASIDE_OPTS.length; i++) if (ASIDE_OPTS[i][0] === v) return ASIDE_OPTS[i][1]; return v; }), 5)));
-      if (s.reg.length) lines.push("<b>Registered with:</b> " + h(names(s.reg.map(function (v) { var x = SOURCES.filter(function (o) { return o.id === v; })[0]; return x ? x.label : v; }), 5)));
-      if (lines.length) chat.push({ me: false, html: "Here is what I would suggest:<br>" + lines.join("<br>") + "<br><span class='wz-note'>You can still change everything in the steps.</span>", sug: s });
-      else chat.push({ me: false, text: "I could not match that to any category. Try naming the products or services you sell, for example: IT hardware and toner, Texas, veteran-owned." });
-      botLog();
-    }
-    function botApply(m) {
-      var s = chat[m] && chat[m].sug; if (!s) return;
-      if (step === 3) collectJ(); else if (step === 1) collect();
-      if (s.cats.length) d.cats = s.cats.map(function (o) { return o.v; });
-      if (s.all) d.where = []; else if (s.where.length) d.where = s.where.map(function (o) { return o.v; });
-      if (s.aside.length) d.aside = s.aside.slice();
-      if (s.reg.length) d.reg = s.reg.slice();
-      chat[m].done = true; botLog(); draw();
-    }
-    back.addEventListener("click", function (e) {
-      var b = e.target.closest("[data-b]"); if (!b) return;
-      var k = b.dataset.b;
-      if (k === "ask") botAsk(); else if (k === "site") botSite(); else if (k === "apply") botApply(+b.dataset.m);
-      else if (k === "clear") { e.preventDefault(); botClear(); }
-      else if (k === "open" || k === "close") { botOpen = k === "open"; botUi(); var i = back.querySelector(".bt-site"); if (botOpen && i) i.focus(); }
-    });
-    back.addEventListener("keydown", function (e) {
-      var c = e.target.classList; if (e.key !== "Enter" || !c) return;
-      if (c.contains("bt-site")) { e.preventDefault(); botSite(); } else if (!e.shiftKey && c.contains("bt-in")) { e.preventDefault(); botAsk(); }
-    });
     function drawStep() {
       if (step === 4) return drawA();
       if (step === 3) return drawJ();
       if (step === 2) return drawR();
       if (!openDd) loadAll(); // pick up bid categories that arrived after the page loaded (live data)
       back.innerHTML = "<div class='wz' role='dialog' aria-modal='true' aria-label='Setup'><p class='wz-step'>Step 1</p><h2>Which request categories would you like to see?</h2>" +
-        "<p class='wz-note'>Every category is listed. Pick the ones you want, or leave none selected to see all. Change them any time.</p>" +
+        "<p class='wz-note'>Every category is listed; the ones matching what discovergroup.net sells are pre-selected. Change them any time.</p>" +
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='toggle' aria-expanded='" + openDd + "'><span>" + label() + "</span><span>&#9662;</span></button>" +
         (openDd ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='none'>" + ((d.cats.length >= ALL.length) ? "Clear all" : "Select all") + "</button></div>" +
           listHtml() + "</div>" : "") + "</div>" +
@@ -550,7 +403,7 @@
       else if (act === "next") { step = Math.min(4, step + 1); openJ = openA = openR = false; }
       else if (act === "finish") {
         var every = !d.where.length || (J.length && J.every(function (o) { return d.where.indexOf(o.v) >= 0; }));
-        save({ catsV: 2, cats: d.cats, where: every ? [] : d.where, value: d.value, aside: d.aside, reg: d.reg.length >= SOURCES.length ? [] : d.reg, vmin: d.vmin, vmax: d.vmax, extra: d.extra.trim(), src: d.src, saved: new Date().toISOString() });
+        save({ catsV: 3, cats: d.cats, where: every ? [] : d.where, value: d.value, aside: d.aside, reg: d.reg.length >= SOURCES.length ? [] : d.reg, vmin: d.vmin, vmax: d.vmax, extra: d.extra.trim(), src: d.src, saved: new Date().toISOString() });
         try { localStorage.removeItem(SKIP); } catch (x) {}
         // Show a "working" message, let it paint, then do the (possibly slow) list compile.
         back.innerHTML = "<div class='wz' role='status' aria-live='polite' style='text-align:center'><div class='wz-spin'></div><h2>Compiling your RFQ list&hellip;</h2><p class='wz-note'>Matching bids to your choices. This can take a moment.</p></div>";
