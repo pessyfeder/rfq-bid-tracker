@@ -25,7 +25,8 @@ If the second machine gets that 403, the name in its URL is missing from `ALLOWE
 | `GET /api/rfqs` | The requests (see filters). |
 | `GET /api/rfqs/{id}` | One request, including closed / dropped ones. `404` if the id is unknown. |
 | `POST /api/refresh` | Start a refresh now. `202` started, `409` already running. Takes minutes; poll `/api/status` (`refreshing`). Loopback callers only (`403` otherwise, and cross-site browser requests are refused); set `REFRESH_TOKEN` to allow remote callers who send `Authorization: Bearer <token>` (`401` if wrong). |
-| `POST /api/ask` | The page's "Ask me anything" chat. Body `{messages: [{role, text}], currentId}`, reply `{answer, links}`. This machine's own page only (`403` otherwise). Needs `ANTHROPIC_API_KEY` (`503` without); each question is a paid model call (`CHAT_MODEL`, default `claude-opus-5-5`). |
+| `GET /api/ask/find?q=` | The chat's first step, "which RFQ?": a complete title or a link; partial titles and keywords match nothing. Reply `{total, choices: [{id, title, agency, where, due}]}` (at most 6). No model call. |
+| `POST /api/ask` | A question about the chosen request. Body `{rfqId, messages: [{role, text}]}`, reply `{answer}`. This machine's own page only (`403` otherwise). Needs `ANTHROPIC_API_KEY` (`503` without); each question is a paid model call (`CHAT_MODEL`, default `claude-opus-5-5`). |
 
 A file snapshot of everything is also written after each refresh to `data/feed.json` (the full set, not truncated at the 5,000 `limit`; same record format as `/api/rfqs?open=0`), for a shared-folder hand-off instead of HTTP.
 

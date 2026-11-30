@@ -16,7 +16,7 @@ const vm = require("vm");
 const { spawn } = require("child_process");
 const { computeFacts } = require("./facts");
 const feed = require("./service/feed");
-const { ask } = require("./ask");
+const { ask, find } = require("./ask");
 
 const ROOT = __dirname;
 const DATA = path.join(ROOT, "data");
@@ -427,9 +427,8 @@ function handleAsk(req, res) {
     if (asking >= ASK_MAX_AT_ONCE) return send(res, 429, { error: "Still answering another question. Try again in a moment." });
     asking++;
     try {
-      const records = feed.query(state, new URLSearchParams(), { unlimited: true }).rfqs;
       const byId = (id) => (Object.hasOwn(state.records, id) ? feed.publicRecord(state.records[id]) : null);
-      send(res, 200, await ask(body || {}, records, byId, key));
+      send(res, 200, await ask(body || {}, byId, key));
     } catch (e) {
       if (e.status === 400) return send(res, 400, { error: e.message });
       log("ask failed: " + e.message);
@@ -468,6 +467,9 @@ const server = http.createServer((req, res) => {
         const rec = Object.hasOwn(state.records, id) ? state.records[id] : null; // not inherited keys like "constructor"
         return rec ? send(res, 200, feed.publicRecord(rec)) : send(res, 404, { error: "no such request" });
       }
+      // Which request the chat user means: an exact title or link match, no model call, so it is as open as /api/rfqs.
+      if (p === "/api/ask/find" && req.method === "GET") return send(res, 200, find(url.searchParams.get("q"), feed.query(state, new URLSearchParams(), { unlimited: true }).rfqs));
+      // One request by id for the chat's heading is GET /api/rfqs/:id above.
       if (p === "/api/ask" && req.method === "POST") {
         // Costs Anthropic spend: this machine only, and only from our own page (same-origin JSON request).
         let oh = null; try { oh = new URL(req.headers.origin).host; } catch {}

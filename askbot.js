@@ -1,5 +1,5 @@
-// "Ask me anything" button and chat panel, on the main page and the details pages. Answers come from POST /api/ask
-// (ask.js). The conversation and whether the panel is open are kept in sessionStorage, so they carry over when you
+// "Ask me anything" button and chat panel, on the main page and the details pages. It first asks which request the
+// user means (GET /api/ask/find), then answers questions about that one (POST /api/ask, ask.js). The conversation and whether the panel is open are kept in sessionStorage, so they carry over when you
 // move between the list and a details page, and across the reload that follows a data refresh.
 (function () {
   // The details side panel is a frame inside the main page, which already shows the bot. The single-file snapshot
@@ -7,10 +7,10 @@
   if (window.parent !== window || window.__RFQ || window.__EXPLORE_TPL || /\.github\.io$/.test(location.hostname) || !/^https?:$/.test(location.protocol)) return;
 
   var KEY = "rfqAskBot", MAX_KEEP = 40;
-  var st = { open: false, msgs: [], draft: "" };
+  var st = { open: false, rfq: null, msgs: [], draft: "" }; // rfq: { id, title } once chosen
   try {
     var saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
-    if (saved && Array.isArray(saved.msgs)) st = { open: !!saved.open, msgs: saved.msgs, draft: String(saved.draft || "") };
+    if (saved && Array.isArray(saved.msgs)) st = { open: !!saved.open, rfq: saved.rfq && saved.rfq.id ? saved.rfq : null, msgs: saved.rfq ? saved.msgs : [], draft: String(saved.draft || "") };
   } catch (e) {}
   function save() { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
 
@@ -26,6 +26,8 @@
     "#ab .ab-m{max-width:88%;padding:8px 11px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}" +
     "#ab .ab-m.user{align-self:flex-end;background:#4338ca;color:#fff}#ab .ab-m.assistant{align-self:flex-start;background:#fff;border:1px solid #e4e4f0}#ab .ab-m.error{align-self:flex-start;background:#fdecea;color:#b3261e}" +
     "#ab .ab-m a{color:#4338ca;font-weight:600}#ab .ab-note{color:#64748b;font-size:12.5px}" +
+    "#ab .ab-pick{flex:none;text-align:left;border:1px solid #d9dcf5;border-radius:10px;background:#fff;color:#1f3347;font:inherit;padding:7px 10px;cursor:pointer}#ab .ab-pick:hover{border-color:#4338ca;background:#eef0ff}#ab .ab-pick small{display:block;color:#64748b}" +
+    "#ab .ab-about{display:flex;gap:8px;align-items:baseline;padding:7px 12px;background:#eef0ff;border-bottom:1px solid #d9dcf5;font-size:12.5px}#ab .ab-about[hidden]{display:none}#ab .ab-about a{flex:1;min-width:0;color:#312e81;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ab .ab-about button{border:0;background:none;color:#4338ca;font:inherit;cursor:pointer;text-decoration:underline;padding:0}" +
     "#ab form{display:flex;gap:6px;padding:8px;border-top:1px solid #e4e4f0}" +
     "#ab textarea{flex:1;min-width:0;resize:none;border:1px solid #d3dbe4;border-radius:8px;padding:7px 9px;font:inherit;color:#1f3347}#ab textarea:focus{outline:2px solid #4338ca55;border-color:#4338ca}" +
     "#ab form button{border:0;border-radius:8px;background:#4338ca;color:#fff;font:inherit;font-weight:600;padding:0 14px;cursor:pointer}#ab form button:disabled{opacity:.5;cursor:default}" +
@@ -38,15 +40,19 @@
   var head = el("div", "ab-h"), clear = el("button", null, "Clear"), shut = el("button", "ab-x", "×");
   clear.type = shut.type = "button"; shut.setAttribute("aria-label", "Close");
   head.appendChild(el("b", null, "Ask me anything")); head.appendChild(clear); head.appendChild(shut);
+  var about = el("div", "ab-about"), aboutLink = el("a"), change = el("button", null, "Change RFQ"); change.type = "button";
+  about.appendChild(aboutLink); about.appendChild(change);
   var logEl = el("div", "ab-log"); logEl.setAttribute("aria-live", "polite");
   var form = el("form"), input = el("textarea"), send = el("button", null, "Send");
-  input.rows = 2; input.maxLength = 1000; input.placeholder = "Ask about open bids…"; input.setAttribute("aria-label", "Your question");
+  input.rows = 2; input.maxLength = 1000;
   form.appendChild(input); form.appendChild(send);
-  box.appendChild(head); box.appendChild(logEl); box.appendChild(form);
+  box.appendChild(head); box.appendChild(about); box.appendChild(logEl); box.appendChild(form);
   box.appendChild(el("div", "ab-foot", "AI answers can be wrong. Confirm details in the notice."));
   document.body.appendChild(btn); document.body.appendChild(box);
 
   var busy = false, failed = "", run = 0;
+  var pick = null; // the last lookup while choosing: { q, total, choices }
+  var here = null; // the request on screen, offered as a one-click choice: { id, title }
   window.askBotBusy = function () { return busy; }; // the main page holds its after-refresh reload while a question is out
 
   // The request the user is looking at: the details page's own, or the one open in the main page's side panel.
@@ -58,58 +64,108 @@
     try { return m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; }
   }
 
-  // Reply text with [[id]] turned into links to the details page. Built as DOM nodes: nothing is read as HTML.
-  function fill(node, m) {
-    var parts = String(m.text).split(/\[\[([^\[\]]{1,120})\]\]/);
-    parts.forEach(function (p, i) {
-      if (i % 2 === 0) { if (p) node.appendChild(document.createTextNode(p)); return; }
-      var title = m.links && Object.prototype.hasOwnProperty.call(m.links, p) ? m.links[p] : null;
-      if (!title) { node.appendChild(document.createTextNode(p)); return; }
-      var a = el("a", null, "view"); a.href = "explore.html?id=" + encodeURIComponent(p); a.title = title;
-      node.appendChild(document.createTextNode("(")); node.appendChild(a); node.appendChild(document.createTextNode(")"));
-    });
+  function bubble(cls, text) { var d = el("div", cls, text); logEl.appendChild(d); return d; }
+
+  function choiceButton(c, label) {
+    var b = el("button", "ab-pick", label || c.title); b.type = "button";
+    var info = [c.agency, c.where, c.due && (/^\d/.test(c.due) ? "due " + c.due : c.due), c.id].filter(Boolean).join(" · ");
+    if (!label) b.appendChild(el("small", null, info));
+    b.addEventListener("click", function () { choose(c); });
+    logEl.appendChild(b);
+  }
+
+  // Offer the request the user has on screen, once its title is known.
+  function lookHere() {
+    var id = currentId();
+    if (!id) { here = null; return; }
+    if (here && here.id === id) return;
+    here = { id: id, title: "" };
+    fetch("/api/rfqs/" + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : null; }).then(function (r) {
+      if (!r || !here || here.id !== id) return;
+      here.title = r.plainTitle || r.title;
+      if (st.open && !st.rfq) draw();
+    }).catch(function () {});
   }
 
   function draw() {
     logEl.textContent = "";
-    if (!st.msgs.length) logEl.appendChild(el("div", "ab-note", currentId()
-      ? "Ask about this request, for example: “What do I need to bid on this?” or “Are there similar ones?”"
-      : "Ask about the open bids, for example: “Janitorial work in New Jersey closing soon” or “What is a bid bond?”"));
-    st.msgs.forEach(function (m) { var d = el("div", "ab-m " + (m.role === "user" ? "user" : "assistant")); if (m.role === "user") d.textContent = m.text; else fill(d, m); logEl.appendChild(d); });
+    about.hidden = !st.rfq;
+    input.placeholder = st.rfq ? "Ask about this RFQ…" : "Full title or link…";
+    input.setAttribute("aria-label", st.rfq ? "Your question" : "Which RFQ");
+    bubble("ab-m assistant", "Which RFQ would you like to ask me about?");
+    if (st.rfq) {
+      aboutLink.textContent = aboutLink.title = st.rfq.title;
+      aboutLink.href = "explore.html?id=" + encodeURIComponent(st.rfq.id);
+      bubble("ab-m user", st.rfq.title);
+      bubble("ab-m assistant", "Got it. What would you like to know about it?");
+      st.msgs.forEach(function (m) { bubble("ab-m " + (m.role === "user" ? "user" : "assistant"), m.text); });
+    } else if (pick) {
+      bubble("ab-m user", pick.q);
+      if (!pick.choices.length) bubble("ab-m assistant", "I couldn't find an open request with that exact title or link. Copy the complete title, or paste the link.");
+      else {
+        bubble("ab-m assistant", pick.total > pick.choices.length ? pick.total + " requests share that. Here are " + pick.choices.length + "; if yours isn't one, open it in the list and choose it here." : "Is it this one? Pick it.");
+        pick.choices.forEach(function (c) { choiceButton(c); });
+      }
+    } else {
+      bubble("ab-note", "Paste its complete title or its link.");
+      if (here && here.title) choiceButton(here, "The one I'm viewing: " + here.title);
+    }
     var last = st.msgs[st.msgs.length - 1];
-    if (busy) logEl.appendChild(el("div", "ab-note", "Thinking…"));
-    else if (failed) logEl.appendChild(el("div", "ab-m error", failed));
-    else if (last && last.role === "user") logEl.appendChild(el("div", "ab-note", "That question was not answered (the page changed). Send it again."));
+    if (busy) bubble("ab-note", st.rfq ? "Thinking…" : "Looking…");
+    else if (failed) bubble("ab-m error", failed);
+    else if (last && last.role === "user") bubble("ab-note", "That question was not answered (the page changed). Send it again.");
     send.disabled = busy;
-    logEl.scrollTop = logEl.scrollHeight;
+    logEl.scrollTop = pick && !st.rfq ? 0 : logEl.scrollHeight;
   }
 
   function show(open) {
     st.open = open; save();
     box.hidden = !open; btn.hidden = open;
-    if (open) draw();
+    if (open) { if (!st.rfq) lookHere(); draw(); }
+  }
+
+  // Start over: ask which request again.
+  function reset() {
+    run++; st.rfq = null; st.msgs = []; st.draft = input.value = ""; pick = null; busy = false; failed = ""; here = null;
+    save(); lookHere(); draw(); input.focus();
+  }
+
+  function choose(c) {
+    run++; st.rfq = { id: c.id, title: c.title }; st.msgs = []; pick = null; busy = false; failed = "";
+    save(); draw(); input.focus();
+  }
+
+  // The reply of a service call, or an Error worth showing.
+  function reply(r, ok) {
+    return r.json().catch(function () { return {}; }).then(function (j) {
+      if (!r.ok || !ok(j)) throw new Error(r.status === 404 ? "The assistant is not available yet: restart the RFQ service." : j.error || "The assistant could not answer.");
+      return j;
+    });
   }
 
   function submit() {
     var q = input.value.trim();
     if (!q || busy) return;
-    // an unanswered earlier question is replaced, not sent twice
-    if (st.msgs.length && st.msgs[st.msgs.length - 1].role === "user") st.msgs.pop();
-    st.msgs.push({ role: "user", text: q });
-    st.msgs = st.msgs.slice(-MAX_KEEP);
+    var choosing = !st.rfq, mine = ++run;
+    if (!choosing) {
+      // an unanswered earlier question is replaced, not sent twice
+      if (st.msgs.length && st.msgs[st.msgs.length - 1].role === "user") st.msgs.pop();
+      st.msgs.push({ role: "user", text: q });
+      st.msgs = st.msgs.slice(-MAX_KEEP);
+    } else pick = null;
     input.value = st.draft = ""; failed = ""; busy = true; save(); draw();
-    var mine = ++run;
-    fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: st.msgs.slice(-10).map(function (m) { return { role: m.role, text: m.text }; }), currentId: currentId() }) })
-      .then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (j) {
-          if (!r.ok || !j.answer) throw new Error(r.status === 404 ? "The assistant is not available yet: restart the RFQ service." : j.error || "The assistant could not answer.");
-          return j;
-        });
-      })
+    var call = choosing
+      ? fetch("/api/ask/find?q=" + encodeURIComponent(q)).then(function (r) { return reply(r, function (j) { return Array.isArray(j.choices); }); })
+      : fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: st.msgs.slice(-10).map(function (m) { return { role: m.role, text: m.text }; }), rfqId: st.rfq.id }) })
+          .then(function (r) { return reply(r, function (j) { return j.answer; }); });
+    call
       .then(function (j) {
         if (mine !== run) return; // cleared meanwhile
-        busy = false; st.msgs.push({ role: "assistant", text: j.answer, links: j.links || {} }); save(); draw();
+        busy = false;
+        if (choosing) pick = { q: q, total: j.total, choices: j.choices };
+        else st.msgs.push({ role: "assistant", text: j.answer });
+        save(); draw();
       })
       .catch(function (e) {
         if (mine !== run) return;
@@ -121,7 +177,8 @@
 
   btn.addEventListener("click", function () { show(true); input.focus(); });
   shut.addEventListener("click", function () { show(false); });
-  clear.addEventListener("click", function () { run++; st.msgs = []; busy = false; failed = ""; save(); draw(); input.focus(); });
+  clear.addEventListener("click", reset);
+  change.addEventListener("click", reset);
   form.addEventListener("submit", function (e) { e.preventDefault(); submit(); });
   input.addEventListener("input", function () { st.draft = input.value; save(); });
   input.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
