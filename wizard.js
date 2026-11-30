@@ -203,6 +203,7 @@
   document.head.appendChild(css);
 
   var SHOW_ALL = "<button type='button' class='link' data-a='skip'>Show all RFQ's</button>";
+  var DG_LINK = "<button type='button' class='link' data-a='dg'>Discover Group default selections</button>"; // in every step's dropdown
   var back = null;
   var onPop = null, pushed = 0; // browser Back walks the wizard steps, then closes it
   function unhook() { if (onPop) { window.removeEventListener("popstate", onPop); onPop = null; } }
@@ -288,7 +289,7 @@
       back.innerHTML = "<div class='wz' role='dialog' aria-modal='true' aria-label='Setup'><p class='wz-step'>Step 3</p><h2>Which jurisdiction would you like to see?</h2>" +
         "<p class='wz-note'>Federal, city and state bids. Change them any time.</p>" +
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='jtoggle' aria-expanded='" + openJ + "'><span>" + jLabel() + "</span><span>&#9662;</span></button>" +
-        (openJ ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='jnone'>" + ((J.length && d.where.length >= J.length) ? "Clear all" : "Select all") + "</button>" +
+        (openJ ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='jnone'>" + ((J.length && d.where.length >= J.length) ? "Clear all" : "Select all") + "</button>" + DG_LINK +
           [["City", "cities", "jcity"], ["States", "states", "jstate"]].map(function (x) {
             var v = J.filter(function (o) { return o.group === x[0]; });
             return v.length ? "<button type='button' class='link' data-a='" + x[2] + "'>" + (v.every(function (o) { return d.where.indexOf(o.v) >= 0; }) ? "Clear " : "Select ") + "all " + x[1] + "</button>" : "";
@@ -304,16 +305,11 @@
     var openA = false;
     function multiLabel(opts, sel, none) { var o = opts.filter(function (x) { return sel.indexOf(x[0]) >= 0; }); return !o.length ? none : o.length === 1 ? o[0][1] : o.length + " selected"; }
     function aLabel() { return multiLabel(ASIDE_OPTS, d.aside, "Anyone"); }
-    // The note only claims the Discover Group pre-selection while that is what is actually ticked.
-    function aNote() {
-      var isDefault = d.aside.length === DG_ASIDE.length && DG_ASIDE.every(function (v) { return d.aside.indexOf(v) >= 0; });
-      return "Some bids are reserved for certain businesses. " + (isDefault ? "Open to all and small business bids are pre-selected for Discover Group." : "The default for Discover Group is open to all and small business bids.") + " Change it any time.";
-    }
     function drawA() {
       back.innerHTML = "<div class='wz' role='dialog' aria-modal='true' aria-label='Setup'><p class='wz-step'>Step 4</p><h2>Which eligibility criteria would you like to see?</h2>" +
-        "<p class='wz-note' data-anote>" + aNote() + "</p>" +
+        "<p class='wz-note'>Select which bids your business is eligible to bid for. Change it any time.</p>" +
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='atoggle' aria-expanded='" + openA + "'><span>" + h(aLabel()) + "</span><span>&#9662;</span></button>" +
-        (openA ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='anone'>" + ((d.aside.length >= ASIDE_OPTS.length) ? "Clear all" : "Select all") + "</button></div>" + ASIDE_OPTS.map(function (o) {
+        (openA ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='anone'>" + ((d.aside.length >= ASIDE_OPTS.length) ? "Clear all" : "Select all") + "</button>" + DG_LINK + "</div>" + ASIDE_OPTS.map(function (o) {
           return "<label class='wz-row'><input type='checkbox' data-apick='" + h(o[0]) + "'" + (d.aside.indexOf(o[0]) >= 0 ? " checked" : "") + "> <span>" + h(o[1]) + "</span></label>";
         }).join("") + "</div>" : "") + "</div>" +
         "<div class='wz-btns'>" + SHOW_ALL + "<button data-a='prev'>&larr; Back</button><button class='pri' data-a='finish'>Show me my RFQs</button></div></div>";
@@ -325,7 +321,7 @@
       back.innerHTML = "<div class='wz' role='dialog' aria-modal='true' aria-label='Setup'><p class='wz-step'>Step 2</p><h2>Which entities are you registered with?</h2>" +
         "<p class='wz-note'>Pick the portals where your company is already registered as a vendor. Bids from those sources are shown. Leave empty to see every source. Change it any time. Not yet registered? Click register to register now.</p>" +
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='rtoggle' aria-expanded='" + openR + "'><span>" + h(rLabel()) + "</span><span>&#9662;</span></button>" +
-        (openR ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='rnone'>" + (d.reg.length >= SOURCES.length ? "Clear all" : "Select all") + "</button></div>" + SOURCES.map(function (o) {
+        (openR ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='rnone'>" + (d.reg.length >= SOURCES.length ? "Clear all" : "Select all") + "</button>" + DG_LINK + "</div>" + SOURCES.map(function (o) {
           return "<label class='wz-row'><input type='checkbox' data-rpick='" + h(o.id) + "'" + (d.reg.indexOf(o.id) >= 0 ? " checked" : "") + "> <span>" + h(o.label) + " " + (o.reg ? "<em class='wz-note'>(" + h(o.reg) + ")</em>" : "") + "</span>" +
             (o.url ? "<a class='wz-reg' href='" + h(o.url) + "' target='_blank' rel='noopener noreferrer' aria-label='Register with " + h(o.label) + " (opens in a new tab)'>Register</a>" : "") + "</label>";
         }).join("") + "</div>" : "") + "</div>" +
@@ -378,9 +374,9 @@
       if (step === 2) return drawR();
       if (!openDd) loadAll(); // pick up bid categories that arrived after the page loaded (live data)
       back.innerHTML = "<div class='wz' role='dialog' aria-modal='true' aria-label='Setup'><p class='wz-step'>Step 1</p><h2>Which request categories would you like to see?</h2>" +
-        "<p class='wz-note'>Every category is listed; the ones matching what discovergroup.net sells are pre-selected. Change them any time.</p>" +
+        "<p class='wz-note'>Select which categories you would like to see. Change them any time.</p>" +
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='toggle' aria-expanded='" + openDd + "'><span>" + label() + "</span><span>&#9662;</span></button>" +
-        (openDd ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='none'>" + ((d.cats.length >= ALL.length) ? "Clear all" : "Select all") + "</button></div>" +
+        (openDd ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='none'>" + ((d.cats.length >= ALL.length) ? "Clear all" : "Select all") + "</button>" + DG_LINK + "</div>" +
           listHtml() + "</div>" : "") + "</div>" +
         "<div class='wz-btns'>" + SHOW_ALL + "<button class='pri' data-a='next'>Next &rarr;</button></div></div>";
     }
@@ -396,9 +392,7 @@
       } else if (t.dataset.cat) { collect(); sync(); }
       else if (t.dataset.apick != null) {
         d.aside = Array.prototype.map.call(back.querySelectorAll("[data-apick]:checked"), function (el) { return el.dataset.apick; });
-        var ab = back.querySelector(".wz-dd-btn span"); if (ab) ab.textContent = aLabel();
-        var an = back.querySelector("[data-anote]"); if (an) an.textContent = aNote();
-      }
+        var ab = back.querySelector(".wz-dd-btn span"); if (ab) ab.textContent = aLabel();      }
       else if (t.dataset.rpick != null) {
         d.reg = Array.prototype.map.call(back.querySelectorAll("[data-rpick]:checked"), function (el) { return el.dataset.rpick; });
         var rb = back.querySelector(".wz-dd-btn span"); if (rb) rb.textContent = rLabel();
@@ -433,6 +427,12 @@
         return;
       }
       if (act === "toggle") openDd = !openDd;
+      else if (act === "dg") { // Discover Group presets for the current step
+        if (step === 1) { d.cats = []; ALL.forEach(function (o) { if (applies(o)) { d.cats.push(o.v); openG[o.group] = true; } }); }
+        else if (step === 2) d.reg = []; // nothing ticked = every source
+        else if (step === 3) d.where = J.map(function (o) { return o.v; });
+        else d.aside = DG_ASIDE.slice();
+      }
       else if (act === "none") d.cats = d.cats.length >= ALL.length ? [] : ALL.map(function (o) { return o.v; });
       else if (act === "rtoggle") openR = !openR;
       else if (act === "rnone") d.reg = d.reg.length >= SOURCES.length ? [] : SOURCES.map(function (o) { return o.id; });
