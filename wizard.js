@@ -175,7 +175,7 @@
     ".wz button{font:inherit;font-weight:500;padding:8px 18px;border-radius:6px;border:1px solid #b8c2cf;background:#fff;color:#1f2937;cursor:pointer}.wz button:hover:not(:disabled){background:#f1f4f8}" +
     ".wz button:disabled{opacity:.4;cursor:default}" +
     ".wz button.pri{background:#1e3a5f;border-color:#1e3a5f;color:#fff}.wz button.pri:hover{background:#16304f}" +
-    ".wz button.link{border:0;background:none!important;font-weight:400;color:#64748b;text-decoration:underline;margin-right:auto;padding:8px 0}" +
+    ".wz button.link{border:0;background:none!important;font-weight:400;color:#64748b;text-decoration:underline;padding:8px 0}" +
     ".wz .wz-src{border-radius:6px;padding:12px 16px;margin:12px 0;background:#f7f9fb;border:1px solid #d9dfe7;border-left:3px solid #b45309}.wz .wz-src b{display:block;margin-bottom:4px}" +
     ".wz .wz-src ol{margin:6px 0 0;padding-left:22px;color:#374151;font-size:14px}.wz .wz-seg{display:flex;gap:8px;flex-wrap:wrap}.wz .wz-seg label{flex:1;min-width:140px;display:flex;gap:8px;align-items:center;padding:9px 12px;border:1px solid #d9dfe7;border-radius:6px;cursor:pointer}.wz .wz-seg label:has(input:checked){border-color:#1e3a5f;background:#f0f4f9}" +
     ".wz .wz-step{margin:0 0 6px;font-size:12px;font-weight:600;color:#64748b}" +
@@ -202,7 +202,6 @@
     ".match-chip{display:inline-block;background:#e3f4ea;color:#1d7a46;border-radius:4px;padding:1px 6px;margin:0 6px 0 0;font-size:12px;font-weight:600;cursor:help}";
   document.head.appendChild(css);
 
-  var SHOW_ALL = "<button type='button' class='link' data-a='skip'>Show all RFQ's</button>";
   var DG_LINK = "<button type='button' class='link' data-a='dg'>Discover Group default selections</button>"; // in every step's dropdown
   var back = null;
   var onPop = null, pushed = 0; // browser Back walks the wizard steps, then closes it
@@ -299,7 +298,7 @@
               return "<label class='wz-row'><input type='checkbox' data-jur='" + h(o.v) + "'" + (d.where.indexOf(o.v) >= 0 ? " checked" : "") + "> <span>" + h(o.label) + " <em class='wz-note'>(" + o.n + ")</em></span></label>";
             }).join("");
           }).join("") + "</div>" : "") + "</div>" +
-        "<div class='wz-btns'>" + SHOW_ALL + "<button data-a='prev'>&larr; Back</button><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
+        "<div class='wz-btns'><button data-a='prev'>&larr; Back</button><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
     }
     // Step 4: which eligibility would you like to see? Which set-aside / eligibility group the vendor belongs to.
     var openA = false;
@@ -312,7 +311,7 @@
         (openA ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='anone'>" + ((d.aside.length >= ASIDE_OPTS.length) ? "Clear all" : "Select all") + "</button>" + DG_LINK + "</div>" + ASIDE_OPTS.map(function (o) {
           return "<label class='wz-row'><input type='checkbox' data-apick='" + h(o[0]) + "'" + (d.aside.indexOf(o[0]) >= 0 ? " checked" : "") + "> <span>" + h(o[1]) + "</span></label>";
         }).join("") + "</div>" : "") + "</div>" +
-        "<div class='wz-btns'>" + SHOW_ALL + "<button data-a='prev'>&larr; Back</button><button class='pri' data-a='finish'>Show me my RFQs</button></div></div>";
+        "<div class='wz-btns'><button data-a='prev'>&larr; Back</button><button class='pri' data-a='finish'>Show me my RFQs</button></div></div>";
     }
     // Step 2: which entities (registrations) the vendor holds. Nothing ticked = no restriction.
     var openR = false;
@@ -325,7 +324,7 @@
           return "<label class='wz-row'><input type='checkbox' data-rpick='" + h(o.id) + "'" + (d.reg.indexOf(o.id) >= 0 ? " checked" : "") + "> <span>" + h(o.label) + " " + (o.reg ? "<em class='wz-note'>(" + h(o.reg) + ")</em>" : "") + "</span>" +
             (o.url ? "<a class='wz-reg' href='" + h(o.url) + "' target='_blank' rel='noopener noreferrer' aria-label='Register with " + h(o.label) + " (opens in a new tab)'>Register</a>" : "") + "</label>";
         }).join("") + "</div>" : "") + "</div>" +
-        "<div class='wz-btns'>" + SHOW_ALL + "<button data-a='prev'>&larr; Back</button><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
+        "<div class='wz-btns'><button data-a='prev'>&larr; Back</button><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
     }
     function collectJ() {
       var boxes = back.querySelectorAll("[data-jur]");
@@ -378,7 +377,7 @@
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='toggle' aria-expanded='" + openDd + "'><span>" + label() + "</span><span>&#9662;</span></button>" +
         (openDd ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='none'>" + ((d.cats.length >= ALL.length) ? "Clear all" : "Select all") + "</button>" + DG_LINK + "</div>" +
           listHtml() + "</div>" : "") + "</div>" +
-        "<div class='wz-btns'>" + SHOW_ALL + "<button class='pri' data-a='next'>Next &rarr;</button></div></div>";
+        "<div class='wz-btns'><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
     }
     function collect() {
       var boxes = back.querySelectorAll("[data-cat]");
@@ -420,12 +419,6 @@
       if (step === 3) collectJ(); else if (step === 1) collect();
       if (pushed && act === "prev") { history.back(); return; }
       var before = step;
-      if (act === "skip") { // every filter off for this view; any saved choices are left as they were
-        unhook(); if (pushed) { var back1 = pushed; pushed = 0; history.go(-back1); }
-        window.dispatchEvent(new Event("rfqshowall"));
-        close();
-        return;
-      }
       if (act === "toggle") openDd = !openDd;
       else if (act === "dg") { // Discover Group presets for the current step
         if (step === 1) { d.cats = []; ALL.forEach(function (o) { if (applies(o)) { d.cats.push(o.v); openG[o.group] = true; } }); }

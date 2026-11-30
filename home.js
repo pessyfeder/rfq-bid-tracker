@@ -713,7 +713,6 @@
     try { history.replaceState(history.state, "", location.pathname); } catch (e) {} // a later refresh behaves normally
   }
   window.addEventListener("rfqprofilechange", function () { applyProfile(); render(); });
-  window.addEventListener("rfqshowall", function () { resetFilters(false); }); // the wizard closes right after, which renders
   window.addEventListener("rfqwizardclose", render);
   render();
   if (restoredScroll) window.scrollTo(0, restoredScroll);
