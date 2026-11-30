@@ -1,6 +1,6 @@
 // "Ask me anything" button and chat panel, on the main page and the details pages. It first asks which request the
-// user means (GET /api/ask/find), then answers questions about that one (POST /api/ask, ask.js). The conversation and whether the panel is open are kept in sessionStorage, so they carry over when you
-// move between the list and a details page, and across the reload that follows a data refresh.
+// user means (GET /api/ask/find), then answers questions about that one (POST /api/ask, ask.js). While the panel is open, the conversation is kept in sessionStorage, so it carries over when you
+// move between the list and a details page, and across the reload that follows a data refresh. Closing the panel clears it.
 (function () {
   // The details side panel is a frame inside the main page, which already shows the bot. The single-file snapshot
   // and the static demo have no service to answer.
@@ -144,15 +144,21 @@
   }
 
   function show(open) {
-    st.open = open; save();
+    st.open = open;
+    if (!open) wipe(); // closing ends the conversation: reopening starts fresh
+    save();
     box.hidden = !open; btn.hidden = open;
     if (open) { if (!st.rfq) lookHere(); draw(); }
   }
 
+  // Forget the conversation. A reply still on its way is ignored.
+  function wipe() {
+    run++; st.rfq = null; st.msgs = []; st.draft = input.value = ""; pick = null; busy = false; failed = ""; here = null;
+  }
+
   // Start over: ask which request again.
   function reset() {
-    run++; st.rfq = null; st.msgs = []; st.draft = input.value = ""; pick = null; busy = false; failed = ""; here = null;
-    save(); lookHere(); draw(); input.focus();
+    wipe(); save(); lookHere(); draw(); input.focus();
   }
 
   function choose(c) {
