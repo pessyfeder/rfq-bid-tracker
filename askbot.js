@@ -7,6 +7,8 @@
   if (window.parent !== window || window.__RFQ || window.__EXPLORE_TPL || /\.github\.io$/.test(location.hostname) || !/^https?:$/.test(location.protocol)) return;
 
   var KEY = "rfqAskBot", MAX_KEEP = 40;
+  // One-click questions, offered until the first one is asked about the chosen request.
+  var SAMPLES = ["When is it due, and how do I submit?", "What exactly are they asking for?", "Who can bid on this?", "Are bonds or insurance required?", "Who do I contact with questions?"];
   var st = { open: false, rfq: null, msgs: [], draft: "" }; // rfq: { id, title } once chosen
   try {
     var saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
@@ -16,9 +18,11 @@
 
   var css = document.createElement("style");
   css.textContent =
-    "#ab-btn,#ab{position:fixed;right:20px;bottom:20px;z-index:1100;font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif}" + // above the details side panel (1001)
-    "#ab-btn{border:0;border-radius:999px;background:#4338ca;color:#fff;font-weight:700;padding:12px 18px;cursor:pointer;box-shadow:0 6px 20px rgba(49,46,129,.35)}#ab-btn:hover{background:#312e81}" +
-    "#ab{display:flex;flex-direction:column;width:min(380px,calc(100vw - 24px));height:min(540px,calc(100vh - 40px));background:#fff;color:#1f3347;border:1px solid #d9dcf5;border-radius:14px;overflow:hidden;box-shadow:0 14px 44px rgba(15,23,42,.3)}" +
+    "#ab-btn,#ab{position:fixed;right:20px;z-index:1100;font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif}" + // above the details side panel (1001)
+    "#ab-btn{top:40%;transform:translateY(-50%)}#ab{top:max(16px,calc((100vh - 540px) * .4))}" + // a bit above the middle of the screen
+    "#ab-btn{border:0;border-radius:18px;background:#4338ca;color:#fff;font-weight:700;padding:11px 18px;cursor:pointer;box-shadow:0 6px 20px rgba(49,46,129,.35)}#ab-btn:hover{background:#312e81}" +
+    "#ab-btn::after{content:'';position:absolute;right:14px;top:100%;border-top:11px solid #4338ca;border-left:14px solid transparent}#ab-btn:hover::after{border-top-color:#312e81}" + // the bubble's tail
+    "#ab{display:flex;flex-direction:column;width:min(380px,calc(100vw - 24px));height:min(540px,calc(100vh - 32px));background:#fff;color:#1f3347;border:1px solid #d9dcf5;border-radius:14px;overflow:hidden;box-shadow:0 14px 44px rgba(15,23,42,.3)}" +
     "#ab[hidden],#ab-btn[hidden]{display:none}" +
     "#ab .ab-h{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 14px;background:#312e81;color:#fff}#ab .ab-h b{margin-right:auto}" +
     "#ab .ab-h button{border:0;background:none;color:#fff;cursor:pointer;font:inherit;font-size:12px;padding:2px 6px;opacity:.85}#ab .ab-h button:hover{opacity:1;text-decoration:underline}#ab .ab-h .ab-x{font-size:20px;line-height:1}" +
@@ -74,6 +78,12 @@
     logEl.appendChild(b);
   }
 
+  function sampleButton(q) {
+    var b = el("button", "ab-pick", q); b.type = "button";
+    b.addEventListener("click", function () { input.value = q; submit(); input.focus(); });
+    logEl.appendChild(b);
+  }
+
   // Offer the request the user has on screen, once its title is known.
   function lookHere() {
     var id = currentId();
@@ -99,6 +109,7 @@
       bubble("ab-m user", st.rfq.title);
       bubble("ab-m assistant", "Got it. What would you like to know about it?");
       st.msgs.forEach(function (m) { bubble("ab-m " + (m.role === "user" ? "user" : "assistant"), m.text); });
+      if (!st.msgs.length && !busy) SAMPLES.forEach(sampleButton);
     } else if (pick) {
       bubble("ab-m user", pick.q);
       if (!pick.choices.length) bubble("ab-m assistant", "I couldn't find an open request with that exact title or link. Copy the complete title, or paste the link.");

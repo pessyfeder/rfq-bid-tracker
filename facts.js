@@ -91,7 +91,7 @@
     if (b < s.length) { var sp = s.lastIndexOf(" ", b); if (sp > a) b = sp; }
     return (a > 0 ? "…" : "") + s.slice(a, b).trim() + (b < s.length ? "…" : "");
   }
-  // The full notice text behind a chip (the popup on click): the whole line that matched. Very long sources (whole documents)
+  // The full notice text behind a chip (the popup on hover): the whole line that matched. Very long sources (whole documents)
   // are cut back to the sentences around the match.
   function passage(text, m) {
     var raw = String(text), flat = raw.replace(/\s+/g, " ").trim();
@@ -139,7 +139,7 @@
     });
     return out;
   }
-  // Plain-language meaning of each chip, for the click popover. Keyed by FACT_RULES label.
+  // Plain-language meaning of each chip, for the hover popover. Keyed by FACT_RULES label.
   var EXPLAIN = {
     "TSA-checked workers": "Workers must pass a federal transportation security check (TSA/TWIC) before they can work on site, usually at airports, ports or similar sites. Getting these takes time and money.",
     "Security clearance": "Staff need a government security clearance or similar vetting. If your people do not already have one, you probably cannot bid.",
@@ -220,7 +220,7 @@
     return s.replace(/[\s,;:\-–]+$/, "").replace(/\s+(and|or|for|of|with|in|to|the|a|over|under)$/i, "").trim();
   };
   // Short display form of a chip label: drops the legal tail ("under the ...", "to the extent ...", "issued by ...") and a leading state name, caps at ~34 chars.
-  // The full wording stays available through data-key (the click-for-meaning popup).
+  // The full wording stays available through data-key (the hover-for-meaning popup).
   var STATES = "Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming";
   var STATE_RE = new RegExp("^(" + STATES + ")\\s+(?=\\w)", "i");
   root.shortLabel = function (s) {
