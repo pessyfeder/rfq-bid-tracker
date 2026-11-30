@@ -431,9 +431,9 @@
       return !toks.some(function (b, j) { return j !== i && Object.keys(b).length > a.length && a.every(function (w) { return b[w]; }); });
     });
     var h = "";
-    if (raw.requires == null && !raw.aiRead) h += '<span class="hm-flag unclear" title="Click for explanation" role="button" tabindex="0" data-why="">Eligibility not checked</span>';
-    out.slice(0, FLAG_MAX).forEach(function (f) { h += '<span class="hm-flag ' + f.cls + (f.grp ? " grp-" + f.grp : "") + '" title="Click for explanation" role="button" tabindex="0" data-key="' + esc(f.full) + '" data-why="' + esc(f.why) + '">' + esc(f.label) + "</span>"; });
-    if (out.length > FLAG_MAX) h += '<span class="hm-flag more" title="' + esc(out.slice(FLAG_MAX).map(function (f) { return f.label; }).join("; ")) + '">+' + (out.length - FLAG_MAX) + " more</span>";
+    if (raw.requires == null && !raw.aiRead) h += '<span class="hm-flag unclear" role="button" tabindex="0" data-why="">Eligibility not checked</span>';
+    out.slice(0, FLAG_MAX).forEach(function (f) { h += '<span class="hm-flag ' + f.cls + (f.grp ? " grp-" + f.grp : "") + '" role="button" tabindex="0" data-key="' + esc(f.full) + '" data-why="' + esc(f.why) + '">' + esc(f.label) + "</span>"; });
+    if (out.length > FLAG_MAX) h += '<span class="hm-flag more" role="button" tabindex="0" data-more="' + esc(out.slice(FLAG_MAX).map(function (f) { return f.label; }).join("; ")) + '">+' + (out.length - FLAG_MAX) + " more</span>";
     return h ? '<div class="hm-flags">' + h + "</div>" : "";
   }
 
@@ -462,19 +462,21 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && st.dd) { st.dd = null; syncOpen(); } });
   function clearKw() { var k = $app.querySelector("[data-kw]"); if (k) k.value = ""; }
 
-  // ---------- chip explanation: click a coloured chip for a plain-language meaning ----------
+  // ---------- chip explanation: hover (or focus, or tap) a coloured chip for a plain-language meaning ----------
   (function () {
     var css = document.createElement("style");
-    css.textContent = ".hm-flag{cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.25),inset 0 -1px 0 rgba(15,23,42,.12);transition:transform .08s,box-shadow .08s,filter .08s;user-select:none}.hm-flag:hover{filter:brightness(.94);box-shadow:0 2px 5px rgba(15,23,42,.3),inset 0 -1px 0 rgba(15,23,42,.12);transform:translateY(-1px)}.hm-flag:active{transform:translateY(1px);box-shadow:inset 0 1px 3px rgba(15,23,42,.3)}.hm-flag:focus-visible{outline:2px solid #2563eb;outline-offset:2px}.hm-flag.sel{outline:2px solid currentColor}" +
+    css.textContent = ".hm-flag{cursor:help;box-shadow:0 1px 2px rgba(15,23,42,.25),inset 0 -1px 0 rgba(15,23,42,.12);transition:transform .08s,box-shadow .08s,filter .08s;user-select:none}.hm-flag:hover{filter:brightness(.94);box-shadow:0 2px 5px rgba(15,23,42,.3),inset 0 -1px 0 rgba(15,23,42,.12);transform:translateY(-1px)}.hm-flag:active{transform:translateY(1px);box-shadow:inset 0 1px 3px rgba(15,23,42,.3)}.hm-flag:focus-visible{outline:2px solid #2563eb;outline-offset:2px}.hm-flag.sel{outline:2px solid currentColor}" +
       "#hm-pop{position:absolute;z-index:900;max-width:320px;background:#fff;border:1px solid #cfd5de;border-radius:8px;box-shadow:0 6px 24px rgba(15,23,42,.2);padding:12px 14px;font:13px/1.45 system-ui,sans-serif;color:#2d3a48}" +
       "#hm-pop b{display:block;margin-bottom:4px;color:#1f3a56}#hm-pop small{display:block;margin-top:8px;padding-top:6px;border-top:1px dashed #e4e4f0;color:#64748b;font-size:12px}";
     document.head.appendChild(css);
-    var pop = null, cur = null;
+    var pop = null, cur = null, timer = 0;
     function close() { if (pop) { pop.remove(); pop = null; } if (cur) { cur.classList.remove("sel"); cur = null; } }
+    function keep() { clearTimeout(timer); }
+    function later() { keep(); timer = setTimeout(close, 150); } // grace period to move the pointer into the popup
     function open(chip) {
-      var same = cur === chip; close(); if (same) return;
+      keep(); if (cur === chip) return; close();
       var label = chip.textContent, more = chip.classList.contains("more");
-      var text = more ? "More factors on this bid: " + (chip.getAttribute("title") || "") : (window.explainFact ? window.explainFact(label) : "");
+      var text = more ? "More factors on this bid: " + (chip.getAttribute("data-more") || "") : (window.explainFact ? window.explainFact(label) : "");
       var why = chip.getAttribute("data-why");
       pop = document.createElement("div"); pop.id = "hm-pop";
       if (!text && window.describeFact) text = window.describeFact(label);
@@ -486,8 +488,14 @@
       pop.style.left = x + "px"; pop.style.top = (r.bottom + window.scrollY + 6) + "px";
       chip.classList.add("sel"); cur = chip;
     }
-    document.addEventListener("click", function (e) {
-      var c = e.target.closest && e.target.closest(".hm-flag");
+    function hit(t) { return t && t.closest ? t.closest(".hm-flag") : null; }
+    function inside(t) { return !!(t && t.closest && (t.closest("#hm-pop") || (cur && cur.contains(t)))); }
+    document.addEventListener("mouseover", function (e) { var c = hit(e.target); if (c) open(c); else if (inside(e.target)) keep(); });
+    document.addEventListener("mouseout", function (e) { if (pop && inside(e.target) && !inside(e.relatedTarget)) later(); });
+    document.addEventListener("focusin", function (e) { var c = hit(e.target); if (c && c.matches(":focus-visible")) open(c); });
+    document.addEventListener("focusout", function (e) { if (cur && e.target === cur) later(); });
+    document.addEventListener("click", function (e) { // tap on touch screens
+      var c = hit(e.target);
       if (c) { e.preventDefault(); e.stopPropagation(); open(c); return; }
       if (pop && !e.target.closest("#hm-pop")) close();
     }, true);

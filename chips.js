@@ -1,8 +1,8 @@
-// Click a coloured chip (table and details page) for a plain-language meaning. Uses explainFact() from facts.js.
+// Hover (or focus, or tap) a coloured chip (table and details page) for a plain-language meaning. Uses explainFact() from facts.js.
 (function () {
   var SEL = ".fact, .elig.chip, .chips .chip";
   var css = document.createElement("style");
-  css.textContent = SEL.split(",").map(function (s) { return s.trim() + "{cursor:pointer}"; }).join("") +
+  css.textContent = SEL.split(",").map(function (s) { return s.trim() + "{cursor:help}"; }).join("") +
     SEL.split(",").map(function (s) { s = s.trim(); return s + "{box-shadow:0 1px 2px rgba(15,23,42,.25),inset 0 -1px 0 rgba(15,23,42,.12);transition:transform .08s,box-shadow .08s,filter .08s;user-select:none}" +
       s + ":hover{filter:brightness(.94);box-shadow:0 2px 5px rgba(15,23,42,.3),inset 0 -1px 0 rgba(15,23,42,.12);transform:translateY(-1px)}" +
       s + ":active{transform:translateY(1px);box-shadow:inset 0 1px 3px rgba(15,23,42,.3)}" +
@@ -12,12 +12,12 @@
     "#chip-pop b{display:block;margin-bottom:4px;color:#1f3a56}#chip-pop small{display:block;margin-top:8px;padding-top:6px;border-top:1px dashed #e4e4f0;color:#64748b;font-size:12px}";
   document.head.appendChild(css);
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  var pop = null, cur = null;
-  function close() { if (pop) { pop.remove(); pop = null; } if (cur) { cur.classList.remove("chip-sel"); cur.setAttribute("title", TIP); cur = null; } }
+  var pop = null, cur = null, timer = 0;
+  function close() { if (pop) { pop.remove(); pop = null; } if (cur) { cur.classList.remove("chip-sel"); cur = null; } }
+  function keep() { clearTimeout(timer); }
+  function later() { keep(); timer = setTimeout(close, 150); } // grace period to move the pointer into the popup
   function open(chip) {
-    var same = cur === chip; close(); if (same) return;
-    if (chip.hasAttribute("title") && !chip.hasAttribute("data-why") && chip.getAttribute("title") !== TIP) chip.setAttribute("data-why", chip.getAttribute("title"));
-    chip.removeAttribute("title"); // no tooltip while the explanation is open
+    keep(); if (cur === chip) return; close();
     var label = (chip.getAttribute("data-key") || chip.textContent).replace(/^\s*[⚑⚠]\s*/, "").replace(/^Possible: /, "").trim();
     var key = label.replace(/^Must provide (\w)/, function (m, c) { return c.toUpperCase(); });
     var text = window.explainFact ? (window.explainFact(key) || window.explainFact(label)) : "";
@@ -35,13 +35,13 @@
     pop.style.top = (r.bottom + scrollY + 6) + "px";
     chip.classList.add("chip-sel"); cur = chip;
   }
-  var TIP = "Click for explanation";
+  // Native title tooltips would cover the popup, so their text moves to data-why.
   function tag(root) {
     (root.matches && root.matches(SEL) ? [root] : []).concat([].slice.call(root.querySelectorAll ? root.querySelectorAll(SEL) : [])).forEach(function (el) {
-      if (el.closest("#chip-pop") || el === cur) return;
+      if (el.closest("#chip-pop")) return;
       var t = el.getAttribute("title");
-      if (t && t !== TIP && !el.hasAttribute("data-why")) el.setAttribute("data-why", t);
-      if (t !== TIP) el.setAttribute("title", TIP);
+      if (t && !el.hasAttribute("data-why")) el.setAttribute("data-why", t);
+      el.removeAttribute("title");
       if (!el.hasAttribute("role")) { el.setAttribute("role", "button"); el.setAttribute("tabindex", "0"); }
     });
   }
@@ -49,9 +49,16 @@
   new MutationObserver(function (ms) {
     ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) tag(n); }); });
   }).observe(document.body, { childList: true, subtree: true });
+  function hit(t) { var c = t && t.closest && t.closest(SEL); return c && !c.closest("#chip-pop") ? c : null; }
+  function inside(t) { return !!(t && t.closest && (t.closest("#chip-pop") || (cur && cur.contains(t)))); }
+  document.addEventListener("mouseover", function (e) { var c = hit(e.target); if (c) open(c); else if (inside(e.target)) keep(); });
+  document.addEventListener("mouseout", function (e) { if (pop && inside(e.target) && !inside(e.relatedTarget)) later(); });
+  document.addEventListener("focusin", function (e) { var c = hit(e.target); if (c && c.matches(":focus-visible")) open(c); });
+  document.addEventListener("focusout", function (e) { if (cur && e.target === cur) later(); });
+  // Click/tap still opens it (touch screens have no hover) and does not trigger the row or link underneath.
   document.addEventListener("click", function (e) {
-    var c = e.target.closest && e.target.closest(SEL);
-    if (c && !c.closest("#chip-pop")) { e.preventDefault(); e.stopPropagation(); open(c); return; }
+    var c = hit(e.target);
+    if (c) { e.preventDefault(); e.stopPropagation(); open(c); return; }
     if (pop && !e.target.closest("#chip-pop")) close();
   }, true);
   document.addEventListener("keydown", function (e) {
