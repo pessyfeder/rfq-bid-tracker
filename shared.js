@@ -390,11 +390,58 @@
   }
   window.titleChips = titleChips;
   window.cleanBidTitle = function (t, raw) { return cleanTitle(t, raw, raw && raw.level === "Federal" ? "US" : String((raw && raw.id) || "").split("-")[0].replace("TXDOT", "TX")); };
+  // The location is shown on the line under the headline, so it is dropped from the end of the headline itself:
+  // "..., Jackson", "... in Fayetteville", "... in Pecos and Reeves counties". Only places named in some listing's
+  // location field (plus states and boroughs) count, so ordinary comma phrases and facility names stay.
+  // index.html defines this before loading this file; the details page does not.
+  window.STATE_NAMES = window.STATE_NAMES || { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
+  var placeCache = null;
+  function knownPlaces() {
+    var list = window.RFQS || [];
+    try { if (window.parent !== window && (window.parent.RFQS || []).length > list.length) list = window.parent.RFQS; } catch (e) {} // details drawer: use the list page's rows
+    var live = []; // a details page opened in its own tab has only the raw live files, not RFQS
+    (window.LIVE_SOURCES || []).forEach(function (s) { live = live.concat(s.rfqs || []); });
+    if (live.length > list.length) list = live;
+    if (placeCache && placeCache.n === list.length) return placeCache.set;
+    var set = {};
+    function add(p) { p = String(p || "").trim().toLowerCase(); if (p.length > 2) set[p] = true; }
+    var N = window.STATE_NAMES || {};
+    Object.keys(N).forEach(function (k) { add(N[k]); });
+    ["Manhattan", "Brooklyn", "Bronx", "Queens", "Staten Island", "Puerto Rico", "Guam", "Japan", "Okinawa", "Oahu", "Maui", "Kauai", "Statewide"].forEach(add);
+    list.forEach(function (x) {
+      var m = /([A-Za-z][A-Za-z .'-]+),\s*(?:[A-Z]{2}\b|New York\b|Tennessee\b)/.exec(String((x.details && x.details.region) || ""));
+      if (m) add(m[1]);
+    });
+    placeCache = { n: list.length, set: set };
+    return set;
+  }
+  function stripPlace(title) {
+    var places = knownPlaces(), t = title, i, m;
+    function isPlace(p) {
+      p = p.trim().replace(/^the\s+/i, "");
+      return /^[A-Z]/.test(p) && (places[p.toLowerCase()] === true || /^[A-Z]{2}$/.test(p) && !!(window.STATE_NAMES || {})[p] || /^(?:[A-Z][\w.'-]*[ \/]){1,3}(?:County|Parish)$/.test(p));
+    }
+    for (i = 0; i < 3; i++) { // "..., Camp Courtney, Okinawa, Japan" loses one part per pass
+      var before = t;
+      m = /^(.*?),+\s*([^,]+)$/.exec(t);
+      if (m && isPlace(m[2]) && !/\b(and|or|&)\s*$/i.test(m[1])) t = m[1];
+      // a town no listing names, right after a facility: "... Correctional Institute, Jackson"
+      m = /^(.*\b(?:Institute|Center|Centre|Facility|Prison|Hospital|School|University|College|Campground|Courthouse|Airport|Base|Station|Shipyard|Cemetery|Park)),\s*([A-Z][a-z'’.-]+(?: [A-Z][a-z'’-]+)?)$/.exec(t);
+      if (m && !/\b(?:Institute|Center|Facility|School|University|College|Building|Hall|Gardens?|Museum|Services?|Repairs?|Maintenance|Supplies|Equipment|Phase|Region|District|Program)\b/.test(m[2])) t = m[1];
+      m = /^(.*?)\s+(?:in|near)\s+(?:the\s+)?([A-Z][\w.'-]*(?: [A-Z][\w.'-]*){0,3})$/.exec(t);
+      if (m && isPlace(m[2])) t = m[1];
+      m = /^(.*?)\s+(?:in|across)\s+(?:[A-Z][\w.'-]*(?: [A-Z][\w.'-]*)?(?:,\s*|\s+and\s+))*[A-Z][\w.'-]*(?: [A-Z][\w.'-]*)?\s+(?:[Cc]ount(?:y|ies)|[Pp]arish(?:es)?)$/.exec(t);
+      if (m) t = m[1];
+      if (t === before) break;
+    }
+    t = t.replace(/[,;:\s-]+$/, "");
+    return t.length >= 15 ? t : title; // never leave a stub like "Bids"
+  }
   // The headline shown for a record: AI headline, else the federal catalogue / keyless cleanup, then the shared cleanup.
   window.listTitle = function (r) {
     var code = r.level === "Federal" ? "US" : String(r.id).split("-")[0].replace("TXDOT", "TX");
     var title = nice(r.plainTitle || (r.level === "Federal" && window.fedItemTitle ? window.fedItemTitle(r.title, r.scope) : shortTitle(r.title, r.scope)));
-    title = cleanTitle(title, r, code);
+    title = stripPlace(cleanTitle(title, r, code));
     var agency = nice(r.agency);
     // a vague title ("Various Rail") gets the buyer added so it says something: "Various Rail (Metro-North Railroad)"
     if (agency && /\bvarious\b/i.test(title) && title.split(/\s+/).length <= 3) {

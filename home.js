@@ -139,7 +139,7 @@
   // Every county or parish in a job that spans several: "Hays, Travis and Williamson counties". "" when there is no such list.
   function countyList(r) {
     var one = "(?:" + WORD + " ){0,2}" + WORD;
-    var re = new RegExp("\b((?:" + one + ", )*" + one + ",? (?:and|&) " + one + ") ([Cc]ount(?:y|ies)|[Pp]arish(?:es)?)\b", "g");
+    var re = new RegExp("\\b((?:" + one + ", )*" + one + ",? (?:and|&) " + one + ") ([Cc]ount(?:y|ies)|[Pp]arish(?:es)?)\\b", "g");
     var found = [], parish = false, m;
     function add(n) {
       n = n.trim().replace(/^(?:(?:The|In|For|At|Of|Various|Both|Repair|Replace|Serving|Near) )+/, "");
@@ -150,7 +150,7 @@
       while ((m = re.exec(String(text || "")))) { parish = parish || /^parish/i.test(m[2]); m[1].split(/,? (?:and|&) |, /).forEach(add); }
     });
     if (found.length < 2) return "";
-    var posted = r.code === "TX" && /, ([A-Z][A-Za-z ]+) Countys*$/.exec(String(r.raw.title || "")); // TxDOT's own county
+    var posted = r.code === "TX" && /, ([A-Z][A-Za-z ]+) County\s*$/.exec(String(r.raw.title || "")); // TxDOT's own county
     if (posted) add(posted[1]);
     return found.slice(0, -1).join(", ") + " and " + found[found.length - 1] + (parish ? " Parishes" : " Counties");
   }
