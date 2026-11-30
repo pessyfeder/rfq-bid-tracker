@@ -500,8 +500,8 @@
     });
     var h = "";
     if (raw.requires == null && !raw.aiRead) h += '<span class="hm-flag unclear">Eligibility not checked</span>';
-    out.forEach(function (f, i) { h += '<span class="hm-flag ' + f.cls + (f.grp ? " grp-" + f.grp : "") + '"' + (i < FLAG_MAX ? "" : " hidden") + ' data-key="' + esc(f.full) + '" data-text="' + esc(f.text) + '">' + esc(f.label) + "</span>"; });
-    if (out.length > FLAG_MAX) h += '<span class="hm-flag more" role="button" tabindex="0">+' + (out.length - FLAG_MAX) + " more</span>";
+    out.forEach(function (f, i) { h += '<span class="hm-flag ' + f.cls + (f.grp ? " grp-" + f.grp : "") + '"' + (i < FLAG_MAX ? "" : " hidden") + (i < FLAG_MAX ? "" : ' data-extra="1"') + ' data-key="' + esc(f.full) + '" data-text="' + esc(f.text) + '">' + esc(f.label) + "</span>"; });
+    if (out.length > FLAG_MAX) h += '<span class="hm-flag more" role="button" tabindex="0" aria-expanded="false">+' + (out.length - FLAG_MAX) + " more</span>";
     return h ? '<div class="hm-flags" data-url="' + esc(url || "") + '">' + h + "</div>" : "";
   }
 
@@ -534,7 +534,8 @@
   (function () {
     var css = document.createElement("style");
     css.textContent = ".hm-flag{cursor:help;user-select:none}.hm-flag:hover{filter:brightness(.94)}.hm-flag.sel{outline:2px solid currentColor}.hm-flag[hidden]{display:none}" +
-      ".hm-flag.more{cursor:pointer}.hm-flag.more:focus-visible{outline:2px solid #2563eb;outline-offset:2px}" + // "+N more" is the one chip that is a button
+      ".hm-flag.more{cursor:pointer}.hm-flag.more:focus-visible{outline:2px solid #2563eb;outline-offset:2px}" + // "+N more" / "Show less" is the one chip that is a button
+      ".hm-flag.more[aria-expanded=true]{background:none;border-color:transparent;color:#4338ca;text-decoration:underline}" +
       "#hm-pop{position:absolute;z-index:900;max-width:420px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;background:#fff;border:1px solid #cfd5de;border-radius:8px;box-shadow:0 6px 24px rgba(15,23,42,.2);padding:12px 14px;font:13px/1.45 system-ui,sans-serif;color:#2d3a48}" +
       "#hm-pop b{display:block;margin-bottom:4px;color:#1f3a56}#hm-pop small{display:block;margin-top:8px;padding-top:6px;border-top:1px dashed #e4e4f0;color:#64748b;font-size:12px}#hm-pop a{color:#4338ca}";
     document.head.appendChild(css);
@@ -544,7 +545,7 @@
     function later() { keep(); timer = setTimeout(close, 150); } // grace period to move the pointer into the popup
     function open(chip) {
       keep(); if (cur === chip) return; close();
-      if (chip.classList.contains("more")) return; // clicking it shows the rest of the chips instead
+      if (chip.classList.contains("more")) return; // clicking it shows or hides the rest of the chips instead
       var label = chip.textContent, key = chip.getAttribute("data-key") || label; // key = full wording; the chip text may be shortened
       var url = chip.parentNode.getAttribute("data-url"); // the posting, where the full notice text is
       var text = window.explainFact ? window.explainFact(key) || window.explainFact(label) : "";
@@ -562,21 +563,22 @@
       pop.style.left = x + "px"; pop.style.top = (window.scrollY + (up ? r.top - pop.offsetHeight - 6 : r.bottom + 6)) + "px";
       chip.classList.add("sel"); cur = chip;
     }
-    function expand(more) { // "+N more": show the hidden chips in place
-      var hidden = more.parentNode.querySelectorAll(".hm-flag[hidden]");
-      close(); Array.prototype.forEach.call(hidden, function (c) { c.hidden = false; });
-      more.remove();
+    function toggle(more) { // "+N more" shows the hidden chips in place; "Show less" hides them again
+      var extra = more.parentNode.querySelectorAll(".hm-flag[data-extra]"), show = more.getAttribute("aria-expanded") !== "true";
+      close(); Array.prototype.forEach.call(extra, function (c) { c.hidden = !show; });
+      more.setAttribute("aria-expanded", String(show));
+      more.textContent = show ? "Show less" : "+" + extra.length + " more";
     }
     function hit(t) { return t && t.closest ? t.closest(".hm-flag") : null; }
     function inside(t) { return !!(t && t.closest && (t.closest("#hm-pop") || (cur && cur.contains(t)))); }
     document.addEventListener("mouseover", function (e) { var c = hit(e.target); if (c) open(c); else if (inside(e.target)) keep(); });
     document.addEventListener("mouseout", function (e) { if (pop && inside(e.target) && !inside(e.relatedTarget)) later(); });
     document.addEventListener("click", function (e) {
-      var c = hit(e.target); if (c && c.classList.contains("more")) expand(c);
+      var c = hit(e.target); if (c && c.classList.contains("more")) toggle(c);
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") close();
-      else if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("more")) { e.preventDefault(); expand(e.target); }
+      else if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("more")) { e.preventDefault(); toggle(e.target); }
     });
     window.addEventListener("scroll", close, { passive: true });
   })();
