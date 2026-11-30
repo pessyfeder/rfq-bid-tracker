@@ -356,6 +356,8 @@
       try { sessionStorage.setItem(WZKEY, JSON.stringify({ step: step, d: d })); } catch (e) {}
       drawStep();
       side();
+      // Nothing to go back to on step 1. (style.display, because the header button's own CSS would override [hidden].)
+      if (top) top.querySelector("[data-t=selection]").style.display = step === 1 ? "none" : "";
     }
     // Right-hand sidebar: what is selected on each step so far. Rebuilt after every redraw / tick.
     function sideItems(ids, labelOf, none) {
