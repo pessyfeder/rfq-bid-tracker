@@ -169,13 +169,15 @@
     label = String(label || "");
     if (EXPLAIN[label]) return EXPLAIN[label];
     var l = label.toLowerCase();
-    if (/set-aside|only$/.test(l) || /\b(sdvosb|vosb|wosb|edwosb|hubzone|8\(a\)|small business|mbe|wbe|dbe|mwbe|sdvob)\b/.test(l)) {
+    if (/disabled veteran|veteran-owned|^8\(a\)/.test(l) || (/set-aside|only$/.test(l) && !/brand/.test(l)) || /\b(sdvosb|vosb|wosb|edwosb|hubzone|8\(a\)|small business|mbe|wbe|dbe|mwbe|sdvob)\b/.test(l)) {
       var s = [];
       // "Service-Disabled Veteran-Owned Small Business" is one category, not "small business" plus "veteran-owned"
+      l = l.replace(/\bm\/?wbe\b/g, "mbe wbe");
       l = l.replace(/(owned|hubzone|8\(a\)|disadvantaged)\s+small business(es)?/g, "$1");
       if (/small business|\bsb\b/.test(l)) s.push("small businesses");
       if (/sdvosb|sdvob/.test(l)) s.push("service-disabled veteran-owned businesses");
-      else if (/\bvosb\b/.test(l)) s.push("veteran-owned businesses");
+      else if (/disabled veteran/.test(l)) s.push("service-disabled veteran-owned businesses");
+      else if (/\bvosb\b|veteran-owned/.test(l)) s.push("veteran-owned businesses");
       if (/edwosb/.test(l)) s.push("economically disadvantaged women-owned businesses");
       else if (/wosb/.test(l)) s.push("women-owned businesses");
       if (/hubzone/.test(l)) s.push("businesses in federally designated HUBZone areas");
@@ -184,7 +186,7 @@
       if (/wbe/.test(l) && !/wosb/.test(l)) s.push("women-owned businesses");
       if (/dbe/.test(l)) s.push("disadvantaged businesses");
       var who = s.length ? s.join(", ") : "certain types of businesses";
-      if (/subcontracting|goals/.test(l)) return "The winner is expected to give part of the work to " + who + " (shown as goals). Check whether you qualify or can team up with one.";
+      if (/subcontracting|goals|participation/.test(l)) return "The winner is expected to give part of the work to " + who + " (shown as goals). Check whether you qualify or can team up with one.";
       var whoText = s.length > 1 ? s.slice(0, -1).join(", ") + " or " + s[s.length - 1] : who;
       return "The buyer set this contract aside: only " + whoText + " can bid. If your company does not officially hold this status, your bid will be rejected, so skip it.";
     }
@@ -216,11 +218,101 @@
     if (t.length > 34) { t = t.slice(0, 34).replace(/\s+\S*$/, ""); while (/\s+(?:for|of|from|to|in|on|by|the|a|an|and|or|with|at)$/i.test(t)) t = t.replace(/\s+\S+$/, ""); }
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : s;
   };
+  // Plain-language meanings for free-form chip wording (anything without a FACT_RULES label or a set-aside).
+  // First match wins, so the specific terms come before the broad ones. Say what the thing IS; do not repeat the label.
+  var MEANINGS = [
+    // federal registrations and certifications (before the state-registration and "certification" catch-alls)
+    [/representations and certifications(?!.*sam\.gov)(?!.*sam registration)/, "A standard federal questionnaire about your company (size, ownership, legal history), usually filled in once a year on SAM.gov. Make sure yours is current."],
+    [/naics/, "NAICS codes are federal numbers for types of business. Your free SAM.gov registration must list the code this notice names."],
+    [/tdp access/, "The drawings and technical files are restricted. You need a SAM.gov account approved for access before you can download them."],
+    [/vetcert/, "VetCert is the Small Business Administration's program that verifies veteran-owned firms. You must apply and be approved; saying you are veteran-owned is not enough."],
+    [/joint certification|\bjcp\b/, "The Joint Certification Program lets U.S. and Canadian companies receive military technical data that is export-restricted. You apply for it before you can get the drawings."],
+    [/sam\.gov|\bsam\b|\bccr\b.*(registration|www)|ccr\.gov/, "SAM.gov is the federal government's vendor list. Your company needs a free, active registration there to be awarded federal work; allow several weeks, and renew it every year."],
+    [/export control/, "The item or its drawings are restricted from foreigners by U.S. export law. Your company must be cleared to receive and protect them."],
+    // state and local paperwork
+    [/certificate of responsibility|\bcor\b/, "Mississippi's Certificate of Responsibility is a state contractor license needed for larger public construction jobs. You apply to the State Board of Contractors, and the number usually goes on the bid envelope."],
+    [/debar|suspended/, "Your company and its owners must not be banned from government contracts. You usually sign a statement confirming that."],
+    [/tax clearance|compliance express|compliance (\w+ )?(clearances?|certificates?|proof)|tax and (good-standing )?compliance|\bhce\b|dlir/, "You must prove your company is up to date on state and federal taxes and employer obligations (unemployment, workers' comp). Hawaii offers an online service, Hawaii Compliance Express, that produces this proof."],
+    [/clia/, "CLIA is the federal approval a medical laboratory needs to test human samples."],
+    [/public work|dol 220|dol registration/, "New York requires contractors on public construction and similar jobs to register with the state Department of Labor before bidding or working."],
+    [/secretary of state|\bsos\b|good standing|business registration|registered to do business|compliant non-hawaii|^\w+ registration$/, "Your company must be on the state's business register (usually with the Secretary of State) and in good standing, meaning annual filings and fees are up to date. Out-of-state firms need to register too."],
+    [/(vendor|supplier|bidder) ?(\w+ ){0,3}registration|registration.*(bidder|vendor)|registered bidder|vendor self|lapac|lagov|unspsc|\bosp\b|vtbuys|magic/, "Sign your company up in the buyer's vendor system before bidding. It is how they identify you, send notices and pay you, and approval can take days."],
+    [/sales tax registration/, "You must be registered with the state to collect sales tax, or certify that you will collect it."],
+    [/pe registration/, "An engineer licensed by the state (a PE) is required."],
+    // odds and ends
+    [/newly manufactured/, "Parts must be brand new from production. Used, rebuilt or old surplus stock will not be accepted."],
+    [/paratroop/, "Equipment for parachute troops can only come from sources the military has listed as approved for it."],
+    [/tec questionnaire/, "A questionnaire the buyer wants filled in and returned with your bid. Look for it in the attachments."],
+    [/crisis prevention institute/, "Only the Crisis Prevention Institute, or a seller it has authorized, can supply this training program."],
+    // pre-approval lists and accounts
+    [/passport/, "PASSPort is New York City's online vendor system. You need an account there, with your company's background questionnaire filled in, to do business with the city. Set it up early."],
+    [/accelerator/, "HHS Accelerator is New York City's pre-approval system for health and human services providers. You apply once with company documents, and only approved organizations can compete."],
+    [/qpl|qualified products? list|approved (materials?|products?) list/, "The buyer keeps a list of products it has already tested and accepted. Only a product on that list will do, and getting a new one added usually takes too long for this bid."],
+    [/approved (\w+ )?source|approved source|source[- ]control|government source approval|source approval|qualified source|anu approval|authorized (\w+ )?source|\b\w+ source$|sole source/, "Only suppliers the buyer has already approved (or the one named company) can provide this item. If you are not that supplier or an authorized seller for them, you would need approval first, which can take months."],
+    [/prequalif|pre-qualif|\bpql\b/, "You must be approved by the buyer before you can bid: you send in company history, finances and references, and they decide whether you make the list. \"Unless waived\" means the buyer may let some bidders skip this."],
+    [/contract holder|\bmac\b|\bbpa\b|seaport|idiq|gsa|sewp|contract vehicle/, "Only companies that already won an earlier umbrella contract with this buyer can bid here. If you do not hold it, you cannot respond directly, though you may be able to work under a company that does."],
+    [/plan ?holder/, "You must get the bid documents from the official source so your company is recorded on the list of people who have them. Bids from companies not on that list may be refused."],
+    // dealer / manufacturer standing
+    [/(manufacturer|authoriz\w+) (\w+ )?letter|letter.*(dealer|distributor)/, "You need a letter from the manufacturer confirming you are allowed to sell or service its product. Ask them early, since it can take days or weeks."],
+    [/oem traceability|traceab/, "You must be able to show paperwork tracing each part back to the original maker, to prove it is genuine."],
+    [/distributor|reseller|dealer coverage|\boem\b|authorized (\w+ )*(dealer|vendor|technician|repair|service)|factory[- ]authorized|manufacturer[- ]authorized|manufacturer or|manufacturer status|acceptable brand|authorization$|dealer (normally|status)|seafood dealer/, "The maker of the product must recognize your company (or your technicians) to sell or service it. \"OEM\" means the original manufacturer. Buying the item on the open market and reselling it is usually not enough."],
+    // numbers and registrations
+    [/cmmc|sprs/, "CMMC is the Defense Department's cybersecurity standard. Your company must meet the stated level and record it in the government's system (SPRS) before award. Level 1 is a self-check of basic protections; higher levels are stricter."],
+    [/nonmanufacturer/, "A small business that resells instead of making the item must generally supply a product made by another small U.S. business, unless this rule has been waived."],
+    [/dsbs/, "DSBS is the Small Business Administration's online directory of small firms. Your company's profile there must be active, which is managed through your SAM.gov registration."],
+    [/vets-?4212/, "Federal contractors file a yearly VETS-4212 report with the Labor Department counting the veterans they employ. You must be up to date with it."],
+    [/piee/, "PIEE is the Defense Department's online portal for bids and invoices. You need an account there, and approval of that account can take a while."],
+    [/unique entity id|\buei\b|\bcage\b/, "These are ID codes for your company in federal contracting. You get them by registering for free on SAM.gov, which can take a few weeks."],
+    [/vendor (id|number)|(sc|state|mdot) (vendor )?number|business account number|tax (account |id )?number|bidder id|cor number|contractor cor/, "This is an ID number the state assigns when you register your company with it. You usually have to include it with your bid, so register first."],
+    [/hiepro|njstart|nevada ?epro|impacs|paymode|\bvss\b|supplier portal|bidder profile|seller account|\becds\b|electronic quote|online ordering/, "The buyer runs this through its own online system. Create your company's account there ahead of time; bids, orders or payments may not be accepted any other way."],
+    // brands and products
+    [/brand|john deere|kohler|cisco|rolls-royce|part number|approved part/, "The buyer wants a particular maker's product or part. Check the notice to see whether a comparable product is allowed; if it is not, you can only bid if you can supply that exact one."],
+    // insurance, bonds, money
+    [/certificates? of insurance/, "A one-page proof from your insurance broker showing what coverage you carry and for how much. Ask your broker for it before the deadline."],
+    [/\bnaic\b|insurer|licensed surety|treasury circular/, "Your insurance or bond must come from a company that meets the buyer's rules, such as being licensed or federally approved. Ask your broker to confirm this before buying."],
+    [/bid (bond|security|guarantee)|proposal (guarantee|security)/, "You must send money or a bond along with your bid, usually a percentage of your price. It is a promise that you will sign the contract if you win; walk away and you can lose it."],
+    [/line of credit/, "You must show that a bank will lend your company at least this much, as proof you can pay costs before the buyer pays you."],
+    [/federal reserve|fdic|state-approved institution/, "Only banks that meet this regulatory status can bid. It protects the public money they would be holding."],
+    // standards and certificates
+    [/iso ?900\d|quality (system|manual)|qc manual/, "You need a written, working quality-control system: how you check your work, record problems and fix them. ISO 9001 is the common international standard, normally confirmed by an outside auditor."],
+    [/nadcap|iso ?17025|nvlap|accredited (toxicology )?(testing )?lab|lab accreditation/, "Testing must be done by a laboratory that an independent body has checked and approved as reliable."],
+    [/8130|faa.*(145|repair station)|faa-certified/, "This is aviation approval from the FAA: the repair shop must be FAA-certified, or each part must come with an FAA tag showing it is airworthy."],
+    [/certificate of (conformance|compliance$)/, "A signed statement that what you deliver meets the required specifications."],
+    [/halal/, "The food must be certified as prepared according to Islamic dietary law, with proof included."],
+    // people, training, meetings
+    [/pre-?bid training|pre-?proposal|pre-?bid|site visit|job ?site visit|jobsite/, "There is a meeting, training or site visit for bidders. When it is required, anyone who does not attend (and sign in) can have their bid rejected, so check the date now."],
+    [/project labor agreement/, "The job runs under a pre-set agreement with construction unions covering pay, hiring and work rules. You must follow it, even if your company is not unionized."],
+    [/apprentic/, "Your company must take part in a registered apprenticeship program that trains new workers in the trade."],
+    [/confined space/, "Workers who enter tanks, manholes or other tight, hazardous spaces need special safety training and equipment."],
+    [/osha/, "OSHA safety training: workers on site need to have completed the course (the number is its length in hours) and be able to show their card."],
+    [/security assessment|\bato\b/, "Your computer system must pass an outside security review and be formally approved before it can handle the buyer's data."],
+    [/hipaa/, "You will handle private health information, so you must follow federal privacy law and sign an agreement promising to protect it."],
+    [/training|numeracy|reading|teach|tccc|instructor/, "The people doing the work need this specific training or approved status. Check that your staff already have it and can show proof."],
+    [/key personnel/, "The buyer cares who will do the work: you must name your main people and show their qualifications, and may need approval to replace them."],
+    // vehicles, places, capacity
+    [/truck|trailer|fleet|vehicles/, "You must have suitable vehicles of the stated kind or number to do the job. Confirm you own or can lease them before bidding."],
+    [/within \d+ miles|surrounding|\boffice\b|on-site presence|contact point|on the island|housing facility|service facility|repair facility/, "Your business needs a physical location or local presence in or near the stated area. Companies based far away may not qualify."],
+    [/warehouse|storage/, "You need enough storage space to hold the goods. You will be asked to show you have it."],
+    [/equipment/, "You must already have the equipment needed to do this work safely."],
+    [/website/, "You must have a working website where the buyer can see or order your products."],
+    // who you are
+    [/501\(c\)|nonprofit|community-based|developer or owner/, "Only a certain kind of organization can apply (such as a registered nonprofit, a local community group or a property developer). A company outside that group would be turned away."],
+    [/medicaid/, "You must already be signed up as a Medicaid provider, so the state can pay you for services to Medicaid patients."],
+    [/provider approval|capability approval|approval$/, "A government agency must have reviewed and approved your organization for this kind of work before you can win it."],
+    [/authorized to (transact|conduct) business|legally authorized|business authorization/, "Your company must be legally allowed to operate in that state, which for out-of-state firms usually means registering with the Secretary of State."],
+    [/registered contractor/, "Contractors must be on the government's contractor registry before they can take the job."],
+    [/five-year|completed|similar projects|business history|years/, "You must show a track record of this kind of work. Gather past jobs, dates and contact people who can vouch for you."],
+    [/public copy/, "Send a second copy of your bid with trade secrets and private details blacked out, because it may be shown to the public."],
+    [/locum/, "Only agencies that supply temporary (fill-in) doctors or clinicians fit this."],
+    [/landscape horticulturist/, "Someone on your team must hold the state's professional credential for landscaping and plant care."],
+    [/health plan|adt solution|test platform/, "Your product or system must already meet the stated bar, with proof it works at that scale or has the required approval."]
+  ];
   // Always returns a real sentence for a chip: a specific explanation when we know one, else one built from the wording itself.
   root.describeFact = function (label) {
     var known = explainFact(label);
     if (known) return known;
     var l = String(label || "").toLowerCase();
+    for (var i = 0; i < MEANINGS.length; i++) if (MEANINGS[i][0].test(l)) return MEANINGS[i][1];
     if (/secretary of state|good standing|registered (to|with|in)|registration/.test(l)) return "Your company must be officially registered with the state, and in good standing (annual reports filed, fees paid), to win or hold this contract. Check your status with the state's Secretary of State office before you bid.";
     if (/licen[sc]e|licensed|permit/.test(l)) return "You need this license or permit to bid or do the work. If you do not hold it, get it first or team up with a company that does.";
     if (/proprietary|brand.?name|sole.?source|single.?source/.test(l)) return "The buyer specifies a particular brand-name product. Bid only if you are an authorized dealer or reseller of it, or the notice says \"or equal\" and you can offer a comparable product.";
@@ -232,7 +324,7 @@
     if (/experience|years|past performance|reference/.test(l)) return "The buyer wants proof of relevant experience. Have similar past jobs and references ready.";
     if (/clearance|background|fingerprint|citizen/.test(l)) return "Your staff must pass a background or security check before working for this buyer. Plan for the time and cost.";
     if (/tax|debar|suspen|compliance|affidavit|disclosure|ethic/.test(l)) return "You must be in good legal and tax standing and may need to sign a statement saying so. Gather these documents before the deadline.";
-    return "The buyer requires \"" + String(label || "").trim() + "\" from bidders. Make sure your company meets this before bidding, and read the notice for the exact conditions.";
+    return "We do not have a plain-language explanation for this one yet. Open the notice to see what it asks for, and ask the buyer's contact if it is unclear.";
   };
   root.computeFacts = keyFacts;
   root.REQ_GROUPS = GROUPS;

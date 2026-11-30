@@ -13,7 +13,7 @@
     "body{background:#fff;margin:0}" +
     ".hm{font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1f3347}.hm *{box-sizing:border-box}.hm button,.hm select,.hm input{font:inherit}.hm button{cursor:pointer}" +
     ".hm-in{max-width:980px;margin:0 auto;padding:0 24px}" +
-    ".hm-nav{border-bottom:1px solid #e3e8ef;background:#fff}.hm-nav .hm-in{display:flex;align-items:center;gap:10px;height:46px}.hm-logo{font-weight:800;font-size:17px;letter-spacing:-.02em;color:#312e81;margin-right:auto}.hm-logo i{font-style:normal;color:#f59e0b}" +
+    ".hm-nav{border-bottom:1px solid #e3e8ef;background:#fff}.hm-nav .hm-in{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-height:46px}.hm-logo{font-weight:800;font-size:17px;letter-spacing:-.02em;color:#312e81;margin-right:auto}.hm-logo i{font-style:normal;color:#f59e0b}" +
     ".hm-btn{border:1px solid #4338ca;background:#fff;color:#4338ca;border-radius:6px;padding:5px 12px;font-weight:600;font-size:13px}.hm-btn:hover{background:#eef0ff}" +
     ".hm-title{text-align:center;padding:24px 0 6px}.hm-title h1{margin:0;font-size:26px;font-weight:600;color:#1f3a56;letter-spacing:-.01em}.hm-title p{margin:4px 0 0;color:#64748b;font-size:12.5px}" +
     /* filter row */
@@ -127,6 +127,55 @@
     return code === "US" ? "Federal (SAM.gov)" : code === "NYC" ? "New York City" : code === "NY" ? "New York State" : N[code] || code;
   }
 
+  // Many sources only report their own state or city. Read a more specific place from the notice's own title and summary.
+  // Conservative on purpose: when nothing clearly names a place, the source's state or city stays.
+  var STATE_CODE = {};
+  "AL Alabama,AK Alaska,AZ Arizona,AR Arkansas,CA California,CO Colorado,CT Connecticut,DE Delaware,FL Florida,GA Georgia,HI Hawaii,ID Idaho,IL Illinois,IN Indiana,IA Iowa,KS Kansas,KY Kentucky,LA Louisiana,ME Maine,MD Maryland,MA Massachusetts,MI Michigan,MN Minnesota,MS Mississippi,MO Missouri,MT Montana,NE Nebraska,NV Nevada,NH New Hampshire,NJ New Jersey,NM New Mexico,NY New York,NC North Carolina,ND North Dakota,OH Ohio,OK Oklahoma,OR Oregon,PA Pennsylvania,RI Rhode Island,SC South Carolina,SD South Dakota,TN Tennessee,TX Texas,UT Utah,VT Vermont,VA Virginia,WA Washington,WV West Virginia,WI Wisconsin,WY Wyoming"
+    .split(",").forEach(function (p) { STATE_CODE[p.slice(0, 2)] = p.slice(3); });
+  var WORD = "(?:(?:St|Ft|Mt)\\. )?[A-Z][a-z'’]+(?:[A-Z][a-z]+)?(?:-[A-Z][a-z]+)?"; // one capitalised word of a place name
+  var STREET = new RegExp("\\b\\d{1,5}(?:-\\d{1,5})? (?:(?:[NSEW]\\.|" + WORD + "|\\d+(?:st|nd|rd|th)) ){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Parkway|Pkwy|Highway|Hwy|Lane|Place|Plaza|Way)\\b(?: (?:North|South|East|West)\\b)?");
+  var NOT_SITE = /pre-?(bid|proposal)|conference|submi|mail|opening|questions|deliver(ed)? (bids|proposals)|received (at|by)/i; // addresses for paperwork, not for the work
+  var NOT_COUNTY = /^(The|A|An|This|Each|Various|Multiple|All|Any|Of|In|For|And|Rural)\b/;
+  function placeFrom(r, src) {
+    var title = String(r.raw.title || r.title || ""), text = [title, r.raw.plainTitle || "", String(r.raw.scope || "").replace(/\bBuyer:.*$/i, "")].join(". "), m, i;
+    var tx = r.code === "TX" && /, ([A-Z][A-Za-z ]+ County)\s*$/.exec(String(r.raw.title || ""));
+    if (tx) return tx[1];
+    var island = /\bIsland: (Oahu|Maui|Kauai|Hawaii|Molokai|Lanai)\b/.exec(text);
+    var st = r.code === "NYC" ? "NY" : r.code, name = STATE_CODE[st];
+    var cityRe = name ? new RegExp("(?:\\b(?:in|at|near|to) |\\(|, )((?:" + WORD + " ){0,2}" + WORD + "), (?:" + st + "\\b|" + name + "\\b)") : null;
+    var sentences = text.split(/(?<=[a-z0-9)]{3}[.;!?]) /).filter(function (x) { return !NOT_SITE.test(x); });
+    for (i = 0; i < sentences.length; i++) {
+      m = STREET.exec(sentences[i]);
+      if (!m || /(No\.?|#) ?$/.test(sentences[i].slice(0, m.index)) || /\b(Brdg|Repr)\b/.test(m[0])) continue; // contract numbers, road-job shorthand
+      var after = sentences[i].slice(m.index + m[0].length);
+      var tail = new RegExp("^(?:,? (?:Suite|Ste\\.?) ?\\w+)?,? ((?:" + WORD + " ){0,2}" + WORD + ")(?=,? (?:" + st + "|" + (name || st) + ")\\b)").exec(after.replace(/^\./, ""))
+        || /^\.?, (Manhattan|Brooklyn|(?:The )?Bronx|Queens|Staten Island)\b/.exec(after);
+      return m[0] + (tail ? ", " + tail[1] : "");
+    }
+    if (r.code === "NYC") {
+      var found = [], re = /\b(Manhattan(?! Beach)|Brooklyn|(?:the )?Bronx|Queens|Staten Island)\b/gi;
+      while ((m = re.exec(text))) { var b = m[1].replace(/^the /i, "").toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }); if (found.indexOf(b) < 0) found.push(b); }
+      if (found.length) return found.join(", ");
+      return /\bcity-?wide\b/i.test(text) ? "Citywide" : "";
+    }
+    for (i = 0; cityRe && i < sentences.length; i++) { m = cityRe.exec(sentences[i]); if (m && m[1] !== name && !/County$|Department|University|College|Authority/.test(m[1])) return m[1] + ", " + st; }
+    var county = new RegExp("\\b((?:" + WORD + " ){0,1}" + WORD + ") (County|Parish)\\b(?! (?:Route|Road|Rd|Rte|Highway|Hwy)\\b)").exec(text);
+    if (county && !NOT_COUNTY.test(county[1])) return county[1].replace(/^(?:Replace|Repair|Build|Near|Serving) /, "") + " " + county[2];
+    if (island) return island[1] === "Hawaii" ? "Hawaii Island" : island[1];
+    return /\bstate-?wide\b/i.test(title) ? "Statewide" : "";
+  }
+
+  // Small line under the title: where the work is, then who posted it. A source that only knows its own state is not repeated.
+  function subLine(r) {
+    var src = stateName(r.code), loc = String(r.region || "").trim();
+    if (/^(no data|n\/?a|tbd|none|see (the )?documents?)\.?$/i.test(loc)) loc = r.code === "US" ? "Work site information not provided" : "Location not stated";
+    else if (/^[A-Z .'-]+, [A-Z]{2}$/.test(loc)) loc = loc.slice(0, -2).toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) + loc.slice(-2);
+    // only the state or city is known: look for the actual place in the notice
+    if (r.code !== "US" && (!loc || loc === "Location not stated" || loc.toLowerCase() === src.toLowerCase())) loc = placeFrom(r, src) || loc;
+    var parts = loc && loc.toLowerCase() !== src.toLowerCase() ? [loc, src] : [src];
+    parts.push((r.ck && r.ck.slice(2)) || "No category");
+    return parts.map(esc).join(" &middot; ");
+  }
 
   function prep() {
     var seen = loadSeen(), nowIso = new Date().toISOString(), changed = false, live = {};
@@ -349,6 +398,7 @@
     $app.innerHTML = '<div class="hm"><div class="hm-nav"><div class="hm-in"><span class="hm-logo">Bid<i>.</i>Finder <span style="white-space:nowrap">– Discover Group, Inc.</span></span>' +
       '<button class="hm-btn" data-a="selection" title="Change which categories you see">&larr; Back to selection</button>' +
       // Profile button hidden for now: '<button class="hm-btn" data-a="profile">' + (prof ? "Edit my profile" : "Set up my profile") + '</button>' +
+      '<button class="hm-btn" data-a="clear">Show all RFQ&#39;s</button>' +
       '<button class="hm-btn" data-a="refresh">Refresh</button></div></div>' +
       '<div class="hm-in"><div class="hm-title"><h1>View Open Bids &amp; RFQs</h1><p id="hm-stats"></p></div>' +
       '<form class="hm-bar" data-form><label class="hm-kw"><input type="search" data-kw placeholder="Search by keyword or bid title" aria-label="Keyword" value="' + esc(st.kw) + '">' + ICON_SEARCH + '</label>' + VIEW_HTML() + '<div class="hm-fields" id="hm-fields"></div></form>' +
@@ -392,7 +442,7 @@
       var asideTag = r.aside.any ? '<span class="hm-tag aside">' + esc(r.aside.small ? "Small business set-aside" : r.aside.vet ? "Veteran-owned set-aside" : r.aside.women ? "Women-owned set-aside" : "Set-aside") + "</span>" : "";
       var closing = r.days == null ? "No firm deadline" : mdy(r.due);
       h += '<div class="hm-item">' + mapIcon(r) + '<div><h3><a href="explore.html?id=' + encodeURIComponent(r.id) + '">' + esc(r.title) + "</a>" + valueTag(r) + "</h3>" +
-        '<div class="hm-sub">' + esc(stateName(r.code)) + " &middot; " + esc(r.ck ? r.ck.slice(2) || "No category" : "No category") + "</div></div>" +
+        '<div class="hm-sub">' + subLine(r) + "</div></div>" +
         '<div class="hm-dates"><div>' + ICON_CAL + "<b>Published</b></div><div>" + esc(r.posted ? mdy(r.posted) : "Unknown") + "</div><div>" + ICON_CLOCK + "<b>Closing</b></div><div>" + esc(closing) + (r.days != null && r.days >= 0 ? ' <span class="hm-left">' + (r.days === 0 ? "today" : r.days === 1 ? "tomorrow" : r.days + " days") + "</span>" : "") + "</div></div>" +
         flagsHtml(r.raw) + "</div>";
     });
@@ -475,11 +525,11 @@
     function later() { keep(); timer = setTimeout(close, 150); } // grace period to move the pointer into the popup
     function open(chip) {
       keep(); if (cur === chip) return; close();
-      var label = chip.textContent, more = chip.classList.contains("more");
-      var text = more ? "More factors on this bid: " + (chip.getAttribute("data-more") || "") : (window.explainFact ? window.explainFact(label) : "");
+      var label = chip.textContent, more = chip.classList.contains("more"), key = chip.getAttribute("data-key") || label; // key = full wording; the chip text may be shortened
+      var text = more ? "More factors on this bid: " + (chip.getAttribute("data-more") || "") : (window.explainFact ? window.explainFact(key) || window.explainFact(label) : "");
       var why = chip.getAttribute("data-why");
       pop = document.createElement("div"); pop.id = "hm-pop";
-      if (!text && window.describeFact) text = window.describeFact(label);
+      if (!text && window.describeFact) text = window.describeFact(key);
       if (window.cleanLabel) label = window.cleanLabel(label);
       pop.innerHTML = "<b>" + esc(label) + "</b>" + esc(text || "The buyer lists this as a condition for bidders. Check that your company meets it before bidding.") +
         (why && why !== "Who can bid" ? "<small>From the notice: " + esc(why) + "</small>" : "");
@@ -658,7 +708,12 @@
       restoredScroll = saved.scrollY;
     }
   } catch (e) {}
+  if (/[?&]all=1/.test(location.search)) { // came from "Show all RFQ's" on another page
+    resetFilters(false); restoredScroll = null;
+    try { history.replaceState(history.state, "", location.pathname); } catch (e) {} // a later refresh behaves normally
+  }
   window.addEventListener("rfqprofilechange", function () { applyProfile(); render(); });
+  window.addEventListener("rfqshowall", function () { resetFilters(false); }); // the wizard closes right after, which renders
   window.addEventListener("rfqwizardclose", render);
   render();
   if (restoredScroll) window.scrollTo(0, restoredScroll);

@@ -66,9 +66,8 @@ function toRfq(o) {
   // Out of area: work performed outside the USA is hidden. Kept only when the country is missing or US.
   const country = String((place.country && (place.country.code || place.country.name)) || "").trim().toUpperCase();
   if (country && !["US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA"].includes(country)) return null;
-  const office = o.officeAddress || {};
-  const region = [place.city && place.city.name, place.state && (place.state.code || place.state.name)].filter(Boolean).join(", ")
-    || [office.city, office.state].filter(Boolean).join(", ") || "No data";
+  const workSite = [place.city && place.city.name, place.state && (place.state.code || place.state.name)].filter(Boolean).join(", ");
+  const region = workSite || "Work site information not provided"; // never the buying office's address: that is not where the work is
 
   const requirements = [];
   if (o.typeOfSetAsideDescription) requirements.push(o.typeOfSetAsideDescription);
@@ -232,9 +231,13 @@ function takeLock() {
     const searchCap = Math.max(1, Math.floor(left() / 4));
     // Notices cached before attachment links were kept need one search over the whole window to pick the links up
     // (cache.linksBackfilled). It resumes across days like any other search.
-    const from = cache.resume ? cache.resume.from : cache.searchedThrough && cache.linksBackfilled
+    // Likewise one search back to the oldest cached posting corrects work sites (cache.sitesChecked).
+    const windowStart = new Date(Date.now() - DAYS * 86400000).toISOString().slice(0, 10);
+    const oldest = Object.values(notices).map((n) => n.rfq.posted).filter(Boolean).sort()[0];
+    const yearAgo = new Date(Date.now() - 360 * 86400000).toISOString().slice(0, 10); // the API takes at most a one-year range
+    const from = cache.resume ? cache.resume.from : cache.searchedThrough && cache.linksBackfilled && cache.sitesChecked
       ? new Date(Date.parse(cache.searchedThrough) - 86400000).toISOString().slice(0, 10) // 1 day overlap: catches late postings
-      : new Date(Date.now() - DAYS * 86400000).toISOString().slice(0, 10);
+      : !cache.sitesChecked && oldest && oldest < windowStart ? (oldest > yearAgo ? oldest : yearAgo) : windowStart;
     let offset = cache.resume ? cache.resume.offset : 0, pages = 0, finished = false;
     if (left() > 0) {
       while (pages < searchCap && added < MAX) {
@@ -254,12 +257,13 @@ function takeLock() {
           } else if (old.rfq.due !== r.due || old.rfq.dueTime !== r.dueTime) { // deadline moved = amended
             Object.assign(old.rfq, { due: r.due, dueTime: r.dueTime }); old.rfq.details.amended = true;
           }
+          if (old) old.rfq.details.region = r.details.region; // replaces office addresses cached as the work site
           if (old && !old.raw.links) old.raw.links = attachmentLinksOf(o); // cached before attachments were read
           if (old && !old.rfq.details.contact && r.details.contact) old.rfq.details.contact = r.details.contact; // cached before contacts were collected
           else if (old && old.rfq.details.contact && !old.rfq.details.contact.alt && r.details.contact && r.details.contact.alt) old.rfq.details.contact.alt = r.details.contact.alt; // cached before alternative contacts were collected
         }
         offset += 100;
-        if (items.length < 100 || offset >= (page.totalRecords || 0)) { finished = true; cache.searchedThrough = today; cache.resume = null; cache.linksBackfilled = true; }
+        if (items.length < 100 || offset >= (page.totalRecords || 0)) { finished = true; cache.searchedThrough = today; cache.resume = null; cache.linksBackfilled = true; cache.sitesChecked = true; }
         else cache.resume = { from, offset }; // pick up at the next page if this run dies, runs out of budget or hits --max
         writeJson(CACHE_FILE, cache); // saved per page: a crash or timeout keeps the pages already paid for
         if (finished) break;

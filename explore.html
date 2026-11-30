@@ -10,7 +10,7 @@
   body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:#fff; color:var(--ink); }
   a { color:var(--acc); }
   .nav { border-bottom:1px solid #e3e8ef; background:#fff; }
-  .nav .in { max-width:980px; margin:0 auto; padding:0 24px; height:46px; display:flex; align-items:center; gap:10px; }
+  .nav .in { max-width:980px; margin:0 auto; padding:0 24px; min-height:46px; flex-wrap:wrap; display:flex; align-items:center; gap:10px; }
   .logo { font-weight:800; font-size:17px; letter-spacing:-.02em; color:var(--acc2); margin-right:auto; }
   .logo i { font-style:normal; color:#f59e0b; }
   .back { border:1px solid var(--acc); background:#fff; color:var(--acc); border-radius:999px; padding:5px 14px; font-weight:600; font-size:13px; text-decoration:none; }
@@ -76,11 +76,11 @@
 </head>
 <body>
 <script>if (window.__RFQ || /[?&]embed=1/.test(location.search)) document.documentElement.classList.add("embed");</script>
-<div class="nav"><div class="in"><span class="logo">Bid<i>.</i>Finder <span style="white-space:nowrap">&ndash; Discover Group, Inc.</span></span><a class="back" href="/" id="back">&larr; Back to bids</a><button type="button" class="back" id="navsel" title="Change which categories you see">&larr; Back to selection</button></div></div>
+<div class="nav"><div class="in"><span class="logo">Bid<i>.</i>Finder <span style="white-space:nowrap">&ndash; Discover Group, Inc.</span></span><a class="back" href="/" id="back">&larr; Back to bids</a><button type="button" class="back" id="navsel" title="Change which categories you see">&larr; Back to selection</button><a class="back" href="/?all=1">Show all RFQ's</a></div></div>
 <main>
   <div id="page">Loading&hellip;</div>
 </main>
-<script src="facts.js?v=20261122c"></script>
+<script src="facts.js?v=20261130c"></script>
 <script src="sample-data.js"></script>
 <script src="shared.js?v=20261122b"></script>
 <script>

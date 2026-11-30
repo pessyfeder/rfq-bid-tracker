@@ -31,6 +31,37 @@
       url: "https://www.nyc.gov/site/mocs/passport/about-passport.page",
       steps: ["Create a PASSPort account for your company.", "Complete the vendor profile (ownership, tax, and so on).", "Add the commodity categories you sell so you can respond to solicitations."] },
   ];
+  // Official vendor registration page per state portal (the "Register" link in step 2).
+  var REG_URLS = {
+    AK: "https://doa.alaska.gov/dof/vendor.html",
+    AR: "https://sas.arkansas.gov/procurement/vendor-registration-resources/",
+    CO: "https://vss.state.co.us/vendor-topics/registration/registration-instructions/new-vendor-registration",
+    DE: "https://mymarketplace.delaware.gov/vendors/vendor-registration.shtml",
+    FL: "https://vendor.myfloridamarketplace.com/",
+    HI: "https://spo.hawaii.gov/for-vendors/vendor-guide/overview",
+    ID: "https://purchasing.idaho.gov/information-for-vendors/",
+    IL: "https://www.bidbuy.illinois.gov/bso/",
+    IN: "https://www.in.gov/idoa/2464.htm",
+    IA: "https://das.iowa.gov/vendors/vendor-registration",
+    KS: "https://admin.ks.gov/offices/procurement-contracts/bidding--contracts/bidder-registration",
+    LA: "https://wwwcfprd.doa.louisiana.gov/OSP/LaPAC/Vendor/VndPubMain.cfm",
+    MA: "https://www.mass.gov/how-to/commbuys-vendor-registration",
+    MS: "https://www.dfa.ms.gov/vendors",
+    MO: "https://missouribuys.mo.gov/",
+    NE: "https://das.nebraska.gov/materiel/vendor-information.html",
+    NV: "https://purchasing.nv.gov/Vendors/Registration",
+    NJ: "https://www.njstart.gov/",
+    NY: "https://www.nyscr.ny.gov/AccountBusiness/Step1",
+    OK: "https://oklahoma.gov/omes/divisions/central-purchasing/suppliers-and-payees/supplier-portal.html",
+    OR: "https://www.oregon.gov/das/orbuys/pages/supplierregistration.aspx",
+    RI: "https://www.ridop.ri.gov/vendor-registration/",
+    SC: "https://procurement.sc.gov/doing-biz/registration",
+    SD: "https://boa.sd.gov/central-services/procurement-management/procurement-management-vendorInfo.aspx",
+    TXDOT: "https://www.txdot.gov/business/road-bridge-maintenance/contract-letting/contractor-prequalification.html",
+    VT: "https://bgs.vermont.gov/purchasing-contracting/vendor-resources",
+    WV: "https://www.state.wv.us/admin/purchase/vrc/default.html",
+    WY: "https://ai.wyo.gov/divisions/general-services/purchasing"
+  };
   // One entry per state portal the tracker reads: [bid-feed code, portal, jurisdiction].
   [["AK", "Alaska IRIS VSS", "Alaska"], ["AR", "Arkansas Procurement", "Arkansas"], ["CO", "Colorado VSS", "Colorado"], ["DE", "Delaware Bids", "Delaware"],
    ["FL", "MyFloridaMarketPlace", "Florida"], ["HI", "HANDS", "Hawaii"], ["ID", "Idaho Purchasing", "Idaho"], ["IL", "BidBuy", "Illinois"],
@@ -40,7 +71,7 @@
    ["OR", "OregonBuys", "Oregon"], ["RI", "Rhode Island Purchasing", "Rhode Island"], ["SC", "SCEIS Solicitations", "South Carolina"],
    ["SD", "SD Posting Board", "South Dakota"], ["TXDOT", "TxDOT Lettings", "Texas"], ["VT", "Vermont Bid Opportunities", "Vermont"],
    ["WV", "wvOASIS", "West Virginia"], ["WY", "Wyoming Public Purchase", "Wyoming"]
-  ].forEach(function (x) { SOURCES.push({ id: x[0].toLowerCase(), label: x[1] + " (" + x[2] + ")", reg: "", url: "", steps: ["Open a bid from this portal and follow its own registration link."] }); });
+  ].forEach(function (x) { SOURCES.push({ id: x[0].toLowerCase(), label: x[1] + " (" + x[2] + ")", reg: "", url: REG_URLS[x[0]] || "", steps: ["Open a bid from this portal and follow its own registration link."] }); });
 
   // Bid value choices, shared with the main page's "Bid value" filter. [min, max] in dollars (null = open-ended).
   var VALUE_OPTS = [["under50", "Under $50K"], ["mid", "$50K to $500K"], ["over500", "Over $500K"], ["over5m", "Over $5M"],
@@ -67,7 +98,8 @@
     else { var r = RANGES[k]; if (!r) return true; lo = r[0]; hi = r[1]; }
     return v != null && (lo == null || v >= lo) && (hi == null || v <= hi);
   }
-  function load() { try { var p = JSON.parse(localStorage.getItem(KEY)); if (!p || typeof p !== "object") return null; if (Array.isArray(p.reg)) p.reg = migrateReg(p.reg); return p; } catch (e) { return null; } }
+  function load() { try { var p = JSON.parse(localStorage.getItem(KEY)); if (!p || typeof p !== "object") return null; if (Array.isArray(p.reg)) p.reg = migrateReg(p.reg); if (!p.asideV) { p.aside = DG_ASIDE.slice(); p.asideV = 1; save(p); } return p; } catch (e) { return null; } }
+  // load() resets eligibility to the Discover Group default once for saves without asideV; later choices are kept.
   // Older saved profiles ticked one lumped "other" entry; expand it to every state portal.
   function migrateReg(reg) {
     if (reg.indexOf("other") < 0) return reg.slice();
@@ -148,7 +180,7 @@
     ".wz .wz-src ol{margin:6px 0 0;padding-left:22px;color:#374151;font-size:14px}.wz .wz-seg{display:flex;gap:8px;flex-wrap:wrap}.wz .wz-seg label{flex:1;min-width:140px;display:flex;gap:8px;align-items:center;padding:9px 12px;border:1px solid #d9dfe7;border-radius:6px;cursor:pointer}.wz .wz-seg label:has(input:checked){border-color:#1e3a5f;background:#f0f4f9}" +
     ".wz .wz-step{margin:0 0 6px;font-size:12px;font-weight:600;color:#64748b}" +
     ".wz .wz-note{color:#64748b;font-size:13px}.wz .wz-sum{list-style:none;padding:0}.wz .wz-sum li{margin:8px 0;padding:10px 14px;border-radius:6px;background:#f7f9fb;border:1px solid #e5e9f0}" +
-    ".wz a{color:#1e3a5f;font-weight:600}" +
+    ".wz a{color:#1e3a5f;font-weight:600}.wz a.wz-reg{margin-left:auto;flex:none;font-size:13px}" +
     ".wz-dd{position:relative;margin-top:14px}.wz-dd-btn{display:flex!important;justify-content:space-between;width:100%;text-align:left}" +
     ".wz-dd:has(.wz-dd-list){margin-bottom:calc(85vh + 12px)}.wz-cust{display:flex;gap:12px;margin-top:10px}.wz-cust[hidden]{display:none}.wz-cust label{flex:1;font-size:13px;color:#64748b}.wz-cust input{width:100%;font:inherit;padding:8px 10px;border:1px solid #b8c2cf;border-radius:6px;margin-top:3px;color:#1f2937}.wz-sel{width:100%;font:inherit;padding:9px 11px;border:1px solid #b8c2cf;border-radius:6px;background:#fff;color:#1f2937}" +
     ".wz-dd-list{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#fff;border:1px solid #b8c2cf;border-radius:6px;padding:6px 10px;max-height:85vh;overflow:auto;box-shadow:0 4px 12px rgba(15,23,42,.15);z-index:5}" +
@@ -170,6 +202,7 @@
     ".match-chip{display:inline-block;background:#e3f4ea;color:#1d7a46;border-radius:4px;padding:1px 6px;margin:0 6px 0 0;font-size:12px;font-weight:600;cursor:help}";
   document.head.appendChild(css);
 
+  var SHOW_ALL = "<button type='button' class='link' data-a='skip'>Show all RFQ's</button>";
   var back = null;
   var onPop = null, pushed = 0; // browser Back walks the wizard steps, then closes it
   function unhook() { if (onPop) { window.removeEventListener("popstate", onPop); onPop = null; } }
@@ -265,32 +298,38 @@
               return "<label class='wz-row'><input type='checkbox' data-jur='" + h(o.v) + "'" + (d.where.indexOf(o.v) >= 0 ? " checked" : "") + "> <span>" + h(o.label) + " <em class='wz-note'>(" + o.n + ")</em></span></label>";
             }).join("");
           }).join("") + "</div>" : "") + "</div>" +
-        "<div class='wz-btns'><button data-a='prev'>&larr; Back</button><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
+        "<div class='wz-btns'>" + SHOW_ALL + "<button data-a='prev'>&larr; Back</button><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
     }
     // Step 4: which eligibility would you like to see? Which set-aside / eligibility group the vendor belongs to.
     var openA = false;
     function multiLabel(opts, sel, none) { var o = opts.filter(function (x) { return sel.indexOf(x[0]) >= 0; }); return !o.length ? none : o.length === 1 ? o[0][1] : o.length + " selected"; }
     function aLabel() { return multiLabel(ASIDE_OPTS, d.aside, "Anyone"); }
+    // The note only claims the Discover Group pre-selection while that is what is actually ticked.
+    function aNote() {
+      var isDefault = d.aside.length === DG_ASIDE.length && DG_ASIDE.every(function (v) { return d.aside.indexOf(v) >= 0; });
+      return "Some bids are reserved for certain businesses. " + (isDefault ? "Open to all and small business bids are pre-selected for Discover Group." : "The default for Discover Group is open to all and small business bids.") + " Change it any time.";
+    }
     function drawA() {
       back.innerHTML = "<div class='wz' role='dialog' aria-modal='true' aria-label='Setup'><p class='wz-step'>Step 4</p><h2>Which eligibility criteria would you like to see?</h2>" +
-        "<p class='wz-note'>Some bids are reserved for certain businesses. Open to all and small business bids are pre-selected for Discover Group. Change it any time.</p>" +
+        "<p class='wz-note' data-anote>" + aNote() + "</p>" +
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='atoggle' aria-expanded='" + openA + "'><span>" + h(aLabel()) + "</span><span>&#9662;</span></button>" +
         (openA ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='anone'>" + ((d.aside.length >= ASIDE_OPTS.length) ? "Clear all" : "Select all") + "</button></div>" + ASIDE_OPTS.map(function (o) {
           return "<label class='wz-row'><input type='checkbox' data-apick='" + h(o[0]) + "'" + (d.aside.indexOf(o[0]) >= 0 ? " checked" : "") + "> <span>" + h(o[1]) + "</span></label>";
         }).join("") + "</div>" : "") + "</div>" +
-        "<div class='wz-btns'><button data-a='prev'>&larr; Back</button><button class='pri' data-a='finish'>Show me my RFQs</button></div></div>";
+        "<div class='wz-btns'>" + SHOW_ALL + "<button data-a='prev'>&larr; Back</button><button class='pri' data-a='finish'>Show me my RFQs</button></div></div>";
     }
     // Step 2: which entities (registrations) the vendor holds. Nothing ticked = no restriction.
     var openR = false;
     function rLabel() { var o = SOURCES.filter(function (x) { return d.reg.indexOf(x.id) >= 0; }); return !o.length ? "Not registered / show all" : o.length === 1 ? o[0].label : o.length + " selected"; }
     function drawR() {
       back.innerHTML = "<div class='wz' role='dialog' aria-modal='true' aria-label='Setup'><p class='wz-step'>Step 2</p><h2>Which entities are you registered with?</h2>" +
-        "<p class='wz-note'>Pick the portals where your company is already registered as a vendor. Bids from those sources are shown. Leave empty to see every source. Change it any time.</p>" +
+        "<p class='wz-note'>Pick the portals where your company is already registered as a vendor. Bids from those sources are shown. Leave empty to see every source. Change it any time. Not yet registered? Click register to register now.</p>" +
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='rtoggle' aria-expanded='" + openR + "'><span>" + h(rLabel()) + "</span><span>&#9662;</span></button>" +
         (openR ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='rnone'>" + (d.reg.length >= SOURCES.length ? "Clear all" : "Select all") + "</button></div>" + SOURCES.map(function (o) {
-          return "<label class='wz-row'><input type='checkbox' data-rpick='" + h(o.id) + "'" + (d.reg.indexOf(o.id) >= 0 ? " checked" : "") + "> <span>" + h(o.label) + " " + (o.reg ? "<em class='wz-note'>(" + h(o.reg) + ")</em>" : "") + "</span></label>";
+          return "<label class='wz-row'><input type='checkbox' data-rpick='" + h(o.id) + "'" + (d.reg.indexOf(o.id) >= 0 ? " checked" : "") + "> <span>" + h(o.label) + " " + (o.reg ? "<em class='wz-note'>(" + h(o.reg) + ")</em>" : "") + "</span>" +
+            (o.url ? "<a class='wz-reg' href='" + h(o.url) + "' target='_blank' rel='noopener noreferrer' aria-label='Register with " + h(o.label) + " (opens in a new tab)'>Register</a>" : "") + "</label>";
         }).join("") + "</div>" : "") + "</div>" +
-        "<div class='wz-btns'><button data-a='prev'>&larr; Back</button><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
+        "<div class='wz-btns'>" + SHOW_ALL + "<button data-a='prev'>&larr; Back</button><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
     }
     function collectJ() {
       var boxes = back.querySelectorAll("[data-jur]");
@@ -343,7 +382,7 @@
         "<div class='wz-dd'><button type='button' class='wz-dd-btn' data-a='toggle' aria-expanded='" + openDd + "'><span>" + label() + "</span><span>&#9662;</span></button>" +
         (openDd ? "<div class='wz-dd-list'><div class='wz-dd-tools'><button type='button' class='link' data-a='none'>" + ((d.cats.length >= ALL.length) ? "Clear all" : "Select all") + "</button></div>" +
           listHtml() + "</div>" : "") + "</div>" +
-        "<div class='wz-btns'><button class='pri' data-a='next'>Next &rarr;</button></div></div>";
+        "<div class='wz-btns'>" + SHOW_ALL + "<button class='pri' data-a='next'>Next &rarr;</button></div></div>";
     }
     function collect() {
       var boxes = back.querySelectorAll("[data-cat]");
@@ -358,6 +397,7 @@
       else if (t.dataset.apick != null) {
         d.aside = Array.prototype.map.call(back.querySelectorAll("[data-apick]:checked"), function (el) { return el.dataset.apick; });
         var ab = back.querySelector(".wz-dd-btn span"); if (ab) ab.textContent = aLabel();
+        var an = back.querySelector("[data-anote]"); if (an) an.textContent = aNote();
       }
       else if (t.dataset.rpick != null) {
         d.reg = Array.prototype.map.call(back.querySelectorAll("[data-rpick]:checked"), function (el) { return el.dataset.rpick; });
@@ -386,6 +426,12 @@
       if (step === 3) collectJ(); else if (step === 1) collect();
       if (pushed && act === "prev") { history.back(); return; }
       var before = step;
+      if (act === "skip") { // every filter off for this view; any saved choices are left as they were
+        unhook(); if (pushed) { var back1 = pushed; pushed = 0; history.go(-back1); }
+        window.dispatchEvent(new Event("rfqshowall"));
+        close();
+        return;
+      }
       if (act === "toggle") openDd = !openDd;
       else if (act === "none") d.cats = d.cats.length >= ALL.length ? [] : ALL.map(function (o) { return o.v; });
       else if (act === "rtoggle") openR = !openR;
@@ -403,7 +449,7 @@
       else if (act === "next") { step = Math.min(4, step + 1); openJ = openA = openR = false; }
       else if (act === "finish") {
         var every = !d.where.length || (J.length && J.every(function (o) { return d.where.indexOf(o.v) >= 0; }));
-        save({ catsV: 3, cats: d.cats, where: every ? [] : d.where, value: d.value, aside: d.aside, reg: d.reg.length >= SOURCES.length ? [] : d.reg, vmin: d.vmin, vmax: d.vmax, extra: d.extra.trim(), src: d.src, saved: new Date().toISOString() });
+        save({ catsV: 3, asideV: 1, cats: d.cats, where: every ? [] : d.where, value: d.value, aside: d.aside, reg: d.reg.length >= SOURCES.length ? [] : d.reg, vmin: d.vmin, vmax: d.vmax, extra: d.extra.trim(), src: d.src, saved: new Date().toISOString() });
         try { localStorage.removeItem(SKIP); } catch (x) {}
         // Show a "working" message, let it paint, then do the (possibly slow) list compile.
         back.innerHTML = "<div class='wz' role='status' aria-live='polite' style='text-align:center'><div class='wz-spin'></div><h2>Compiling your RFQ list&hellip;</h2><p class='wz-note'>Matching bids to your choices. This can take a moment.</p></div>";
@@ -435,7 +481,9 @@
   var hadState = false;
   try { hadState = !!sessionStorage.getItem(WZKEY); } catch (e) {}
   if (firstLoad) wzClear();
-  if (!autoReload && (firstLoad || hadState)) {
+  var showAll = /[?&]all=1/.test(location.search); // "Show all RFQ's" link on another page (home.js clears the filters)
+  if (showAll) wzClear();
+  if (!showAll && !autoReload && (firstLoad || hadState)) {
     document.body.classList.add("wz-open");
     var restore = !firstLoad;
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { open(restore); }); else open(restore);

@@ -154,7 +154,7 @@
 <div id="app"></div>
 <!-- Hidden service layer: the refresh controls home.js drives. -->
 <div id="svc" hidden style="display:none">
-<style>.is-demo #failBanner { display: none !important; }</style>
+<style>#failBanner { display: none !important; } /* data-problem banner is never shown in the UI */</style>
 <script>if (/\.github\.io$/.test(location.hostname)) document.documentElement.classList.add("is-demo"); // hosted demo: no data-problem banner</script>
   <span class="refresh-ctl">
     <span class="seg" id="refreshMode" title="What the Refresh button fetches">
@@ -173,9 +173,9 @@
 
 <script src="data.js?v=20261121a"></script>
 <script src="sample-data.js?v=20261121b"></script>
-<script src="facts.js?v=20261122c"></script>
+<script src="facts.js?v=20261130c"></script>
 <script src="chips.js?v=4"></script>
-<script src="wizard.js?v=20261130c"></script>
+<script src="wizard.js?v=20261130g"></script>
 <script src="live-sam.js?v=20261121a" onerror="void 0"></script>
 <script src="live-nyc.js?v=20261121a" onerror="void 0"></script>
 <script src="live-states.js?v=20261121a" onerror="void 0"></script>
@@ -488,6 +488,6 @@
 })();
 </script>
 <script src="shared.js?v=20261122b"></script>
-<script src="home.js?v=20261130b"></script>
+<script src="home.js?v=20261130d"></script>
 </body>
 </html>
