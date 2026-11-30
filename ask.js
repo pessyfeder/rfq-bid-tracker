@@ -101,10 +101,17 @@ async function ask({ messages, rfqId }, byId, apiKey) {
   if (opus) { headers["anthropic-beta"] = "server-side-fallback-2026-07-01"; payload.fallbacks = "default"; } // a declined request is retried on another model
 
   let res, body;
+  const post = () => fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(120000) });
+  // fetch reports a dropped connection as a TypeError whose cause says why; one retry covers a brief drop.
+  const why = (e) => e.message + (e.cause ? " (" + (e.cause.code || e.cause.message) + ")" : "");
   try {
-    res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(120000) });
+    res = await post().catch(async (e) => {
+      if (e.name !== "TypeError") throw e; // a timeout is not retried
+      await new Promise((done) => setTimeout(done, 1500));
+      return post();
+    });
     body = await res.json();
-  } catch (e) { throw new Error("Anthropic API unreachable: " + e.message); }
+  } catch (e) { throw new Error("Anthropic API unreachable: " + why(e)); }
   if (!res.ok) throw new Error("Anthropic API returned HTTP " + res.status + ": " + clip(body && body.error && body.error.message, 200));
   if (body.stop_reason === "refusal") return { answer: "I can't help with that question." };
 

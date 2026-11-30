@@ -7,7 +7,7 @@
   if (window.parent !== window || window.__RFQ || window.__EXPLORE_TPL || /\.github\.io$/.test(location.hostname) || !/^https?:$/.test(location.protocol)) return;
 
   var KEY = "rfqAskBot", MAX_KEEP = 40;
-  // One-click questions, offered until the first one is asked about the chosen request.
+  // One-click questions about the chosen request, listed in their own "Suggested prompts" box until each is answered.
   var SAMPLES = ["When is it due, and how do I submit?", "What exactly are they asking for?", "Who can bid on this?", "Are bonds or insurance required?", "Who do I contact with questions?"];
   var st = { open: false, rfq: null, msgs: [], draft: "" }; // rfq: { id, title } once chosen
   try {
@@ -31,6 +31,8 @@
     "#ab .ab-m.user{align-self:flex-end;background:#4338ca;color:#fff}#ab .ab-m.assistant{align-self:flex-start;background:#fff;border:1px solid #e4e4f0}#ab .ab-m.error{align-self:flex-start;background:#fdecea;color:#b3261e}" +
     "#ab .ab-m a{color:#4338ca;font-weight:600}#ab .ab-note{color:#64748b;font-size:12.5px}" +
     "#ab .ab-pick{flex:none;text-align:left;border:1px solid #d9dcf5;border-radius:10px;background:#fff;color:#1f3347;font:inherit;padding:7px 10px;cursor:pointer}#ab .ab-pick:hover{border-color:#4338ca;background:#eef0ff}#ab .ab-pick small{display:block;color:#64748b}" +
+    // set apart from the conversation: a tinted, headed box, so the prompts don't read as part of the answer above
+    "#ab .ab-sug{flex:none;display:flex;flex-direction:column;gap:6px;margin-top:10px;padding:10px;border:1px dashed #a5a8e0;border-radius:12px;background:#eef0ff}#ab .ab-sug-h{color:#312e81;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}" +
     "#ab .ab-about{display:flex;gap:8px;align-items:baseline;padding:7px 12px;background:#eef0ff;border-bottom:1px solid #d9dcf5;font-size:12.5px}#ab .ab-about[hidden]{display:none}#ab .ab-about a{flex:1;min-width:0;color:#312e81;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ab .ab-about button{border:0;background:none;color:#4338ca;font:inherit;cursor:pointer;text-decoration:underline;padding:0}" +
     "#ab form{display:flex;gap:6px;padding:8px;border-top:1px solid #e4e4f0}" +
     "#ab textarea{flex:1;min-width:0;resize:none;border:1px solid #d3dbe4;border-radius:8px;padding:7px 9px;font:inherit;color:#1f3347}#ab textarea:focus{outline:2px solid #4338ca55;border-color:#4338ca}" +
@@ -78,10 +80,10 @@
     logEl.appendChild(b);
   }
 
-  function sampleButton(q) {
+  function sampleButton(q, list) {
     var b = el("button", "ab-pick", q); b.type = "button";
     b.addEventListener("click", function () { input.value = q; submit(); input.focus(); });
-    logEl.appendChild(b);
+    list.appendChild(b);
   }
 
   // Offer the request the user has on screen, once its title is known.
@@ -100,16 +102,15 @@
   function draw() {
     logEl.textContent = "";
     about.hidden = !st.rfq;
-    input.placeholder = st.rfq ? "Ask about this RFQ…" : "Full title or link…";
-    input.setAttribute("aria-label", st.rfq ? "Your question" : "Which RFQ");
+    input.placeholder = st.rfq ? "Ask something else…" : "Full title or link…";
+    input.setAttribute("aria-label", st.rfq ? "Ask something else" : "Which RFQ");
     bubble("ab-m assistant", "Which RFQ would you like to ask me about?");
     if (st.rfq) {
       aboutLink.textContent = aboutLink.title = st.rfq.title;
       aboutLink.href = "explore.html?id=" + encodeURIComponent(st.rfq.id);
       bubble("ab-m user", st.rfq.title);
-      bubble("ab-m assistant", "Got it. What would you like to know about it?");
+      bubble("ab-m assistant", st.msgs.length ? "Got it." : "Got it. What would you like to know?");
       st.msgs.forEach(function (m) { bubble("ab-m " + (m.role === "user" ? "user" : "assistant"), m.text); });
-      if (!st.msgs.length && !busy) SAMPLES.forEach(sampleButton);
     } else if (pick) {
       bubble("ab-m user", pick.q);
       if (!pick.choices.length) bubble("ab-m assistant", "I couldn't find an open request with that exact title or link. Copy the complete title, or paste the link.");
@@ -125,8 +126,21 @@
     if (busy) bubble("ab-note", st.rfq ? "Thinking…" : "Looking…");
     else if (failed) bubble("ab-m error", failed);
     else if (last && last.role === "user") bubble("ab-note", "That question was not answered (the page changed). Send it again.");
+    var answer = null; // the newest answer, kept in view above the list that follows it
+    if (st.rfq && !busy) {
+      if (last && last.role === "assistant") answer = logEl.lastChild;
+      // an unanswered (failed) question stays on the list, ready to click again
+      var left = SAMPLES.filter(function (q) { return !st.msgs.some(function (m, i) { return m.role === "user" && m.text === q && st.msgs[i + 1]; }); });
+      if (left.length) {
+        var list = bubble("ab-sug");
+        list.setAttribute("role", "group"); list.setAttribute("aria-label", "Suggested prompts");
+        list.appendChild(el("div", "ab-sug-h", "Suggested prompts"));
+        left.forEach(function (q) { sampleButton(q, list); });
+      }
+    }
     send.disabled = busy;
     logEl.scrollTop = pick && !st.rfq ? 0 : logEl.scrollHeight;
+    if (answer) logEl.scrollTop = Math.min(logEl.scrollTop, answer.offsetTop - logEl.offsetTop - 12);
   }
 
   function show(open) {
