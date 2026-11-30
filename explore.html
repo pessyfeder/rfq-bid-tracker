@@ -45,10 +45,6 @@
   .pill.soon { background:#fdecea; border-color:#f4c7c2; color:#b42318; }
   .pill.plain { background:none; border:0; padding:0; font-weight:500; color:var(--mut); }
   .where { margin-top:12px; color:var(--mut); font-size:14px; display:flex; flex-wrap:wrap; gap:4px 16px; }
-  .bid { display:block; width:100%; margin-top:20px; background:var(--navy); color:#fff; border-radius:10px; padding:13px 18px; font-weight:700; font-size:16px; text-align:center; text-decoration:none; }
-  .bid:hover { background:var(--navy2); }
-  .bid.off { background:#c9d1dc; cursor:not-allowed; }
-  .bid { border:0; cursor:pointer; font-family:inherit; }
   .chips, .links { display:flex; flex-wrap:wrap; gap:6px 8px; margin-top:6px; align-items:center; }
   .chip { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12.5px; font-weight:600; background:#fff; border:1px solid #d9dcf5; color:var(--navy); }
   .chip.gate { background:#fff7e6; border-color:#f3d9a4; color:#8a5a00; }
@@ -62,7 +58,6 @@
   .xl:hover { background:var(--soft); }
   .info { margin-top:6px; font-weight:600; color:#27264f; overflow-wrap:anywhere; }
   .go { display:inline-block; margin-top:6px; background:var(--navy); color:#fff; border-radius:8px; padding:9px 16px; font-weight:700; text-decoration:none; }
-  .src { margin-top:10px; font-size:13px; text-align:center; }
   .sub { color:var(--mut); margin-top:6px; font-size:13px; }
   .reqs { margin-top:8px; }
   .reqs .items { margin-bottom:6px; list-style:disc; }
@@ -189,9 +184,6 @@
     var docs = [];
     (r.docs || []).forEach(function (d) { var u = d && safeUrl(d.url); if (u && u !== link) docs.push({ url: u, label: nice(d.name || d.type || "Attachment") }); });
     if (docs.length) h += '<h2>Attachments</h2><ul class="items">' + docs.map(function (d) { return '<li><a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.label) + "</a></li>"; }).join("") + "</ul>";
-
-    // navy Bid Now button: goes to the posting site
-    h += link ? '<a class="bid" id="bidnow" href="' + esc(link) + '" target="_blank" rel="noopener">Bid Now</a><div class="small src">Opens the posting site, where you submit your bid.</div>' : '<button type="button" class="bid off" disabled>Bid Now</button><div class="small src">No posting link is available for this request.</div>';
 
     // Some sources (e.g. West Virginia) only give "<RFQ number> (<type>). Buyer: name, email, phone" as the text.
     var scope = String(r.scope || ""), buyerM = /\bBuyer:\s*(.*)$/i.exec(scope), desc = scope.replace(/\s*\bBuyer:.*$/i, "").trim();
@@ -328,7 +320,7 @@
       if (!total || !(r.requires || []).length) part.elig = "<li>" + esc(r.requires == null ? "Eligibility not checked: the notice documents were not read." : "Open to all bidders, as far as the notice says.") + "</li>" + part.elig;
       (shall || []).forEach(function (s) { if (s && s.text) part[partFor(s.text)] += item(s.text, s.ref); });
       function sublist(label, li) { return '<li><b>' + label + '</b><ul class="items">' + (li || '<li class="na">Not stated in the notice.</li>') + "</ul></li>"; }
-      var list = sublist("Eligibility", part.elig) + sublist("Submission method", part.submit) + sublist("Delivery details", part.deliv) + (part.other ? sublist("Items, specs and other terms", part.other) : "");
+      var list = sublist("Eligibility", part.elig) + sublist("Submission details", part.submit) + sublist("Delivery details", part.deliv) + (part.other ? sublist("Items, specs and other terms", part.other) : "");
       var note = r.aiRead ? "" : (r.docAccess === "none" || !r.scope ? '<p class="small">The notice documents were not read, so this list is limited to what the posting itself states. Open the RFQ doc to check the full specifications, line items and quantities.</p>' : "");
       reqHtml = '<div class="reqs"><ol class="reqsub">' + list + '</ol>' + '<p class="small">Always confirm against the RFQ document: every line item, specification, quantity, certification and the submission format.</p>' + note + "</div>";
     })();
