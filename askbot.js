@@ -1,6 +1,6 @@
 // "Ask me anything" button and chat panel, on the main page and the details pages. It first asks which request the
 // user means (GET /api/ask/find), then answers questions about that one (POST /api/ask, ask.js). While the panel is open, the conversation is kept in sessionStorage, so it carries over when you
-// move between the list and a details page, and across the reload that follows a data refresh. Closing the panel clears it.
+// move between the list and a details page, and across the reload that follows a data refresh. Closing the panel clears it; a link on reopening brings it back.
 (function () {
   // The details side panel is a frame inside the main page, which already shows the bot. The single-file snapshot
   // and the static demo have no service to answer.
@@ -9,10 +9,10 @@
   var KEY = "rfqAskBot", MAX_KEEP = 40;
   // One-click questions about the chosen request, listed in their own "Suggested prompts" box until each is answered.
   var SAMPLES = ["When is it due, and how do I submit?", "What exactly are they asking for?", "Who can bid on this?", "Are bonds or insurance required?", "Who do I contact with questions?"];
-  var st = { open: false, rfq: null, msgs: [], draft: "" }; // rfq: { id, title } once chosen
+  var st = { open: false, rfq: null, msgs: [], draft: "", prev: null }; // rfq: { id, title } once chosen; prev: the conversation last closed
   try {
     var saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
-    if (saved && Array.isArray(saved.msgs)) st = { open: !!saved.open, rfq: saved.rfq && saved.rfq.id ? saved.rfq : null, msgs: saved.rfq ? saved.msgs : [], draft: String(saved.draft || "") };
+    if (saved && Array.isArray(saved.msgs)) st = { open: !!saved.open, rfq: saved.rfq && saved.rfq.id ? saved.rfq : null, msgs: saved.rfq ? saved.msgs : [], draft: String(saved.draft || ""), prev: saved.prev && saved.prev.rfq && Array.isArray(saved.prev.msgs) ? saved.prev : null };
   } catch (e) {}
   function save() { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
 
@@ -29,6 +29,7 @@
     "#ab .ab-log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:8px;background:#fafbff}" +
     "#ab .ab-m{max-width:88%;padding:8px 11px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}" +
     "#ab .ab-m.user{align-self:flex-end;background:#4338ca;color:#fff}#ab .ab-m.assistant{align-self:flex-start;background:#fff;border:1px solid #e4e4f0}#ab .ab-m.error{align-self:flex-start;background:#fdecea;color:#b3261e}" +
+    "#ab .ab-back{flex:none;align-self:flex-start;border:0;background:none;color:#4338ca;font:inherit;text-decoration:underline;cursor:pointer;padding:0}"+
     "#ab .ab-m a{color:#4338ca;font-weight:600}#ab .ab-note{color:#64748b;font-size:12.5px}" +
     "#ab .ab-pick{flex:none;text-align:left;border:1px solid #d9dcf5;border-radius:10px;background:#fff;color:#1f3347;font:inherit;padding:7px 10px;cursor:pointer}#ab .ab-pick:hover{border-color:#4338ca;background:#eef0ff}#ab .ab-pick small{display:block;color:#64748b}" +
     // set apart from the conversation: a tinted, headed box, so the prompts don't read as part of the answer above
@@ -70,7 +71,13 @@
     try { return m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; }
   }
 
-  function bubble(cls, text) { var d = el("div", cls, text); logEl.appendChild(d); return d; }
+  function bubble(cls, text, tag) { var d = el(tag || "div", cls, text); logEl.appendChild(d); return d; }
+
+  // The same headline the list and details page show (shared.js listTitle).
+  function headline(r) {
+    try { if (window.listTitle) return window.listTitle(r); } catch (e) {}
+    return r.plainTitle || r.title;
+  }
 
   function choiceButton(c, label) {
     var b = el("button", "ab-pick", label || c.title); b.type = "button";
@@ -94,7 +101,7 @@
     here = { id: id, title: "" };
     fetch("/api/rfqs/" + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : null; }).then(function (r) {
       if (!r || !here || here.id !== id) return;
-      here.title = r.plainTitle || r.title;
+      here.title = headline(r);
       if (st.open && !st.rfq) draw();
     }).catch(function () {});
   }
@@ -121,6 +128,11 @@
     } else {
       bubble("ab-note", "Paste its complete title or its link.");
       if (here && here.title) choiceButton(here, "The one I'm viewing: " + here.title);
+      if (st.prev) {
+        var back = bubble("ab-back", "Restore previous conversation", "button");
+        back.type = "button";
+        back.addEventListener("click", restore);
+      }
     }
     var last = st.msgs[st.msgs.length - 1];
     if (busy) bubble("ab-note", st.rfq ? "Thinking…" : "Looking…");
@@ -145,7 +157,11 @@
 
   function show(open) {
     st.open = open;
-    if (!open) wipe(); // closing ends the conversation: reopening starts fresh
+    if (!open) { // closing ends the conversation: reopening starts fresh
+      // kept for the restore link; closing without choosing a request leaves the earlier one there
+      if (st.rfq) st.prev = { rfq: st.rfq, msgs: st.msgs, draft: st.draft || input.value };
+      wipe();
+    }
     save();
     box.hidden = !open; btn.hidden = open;
     if (open) { if (!st.rfq) lookHere(); draw(); }
@@ -158,11 +174,20 @@
 
   // Start over: ask which request again.
   function reset() {
-    wipe(); save(); lookHere(); draw(); input.focus();
+    wipe(); st.prev = null; save(); lookHere(); draw(); input.focus();
   }
 
   function choose(c) {
     run++; st.rfq = { id: c.id, title: c.title }; st.msgs = []; pick = null; busy = false; failed = "";
+    save(); draw(); input.focus();
+  }
+
+  function restore() {
+    var p = st.prev;
+    if (!p) return;
+    wipe(); st.rfq = p.rfq; st.msgs = p.msgs; st.prev = null;
+    var last = st.msgs[st.msgs.length - 1]; // a question closed on before its answer: ready to send again
+    input.value = st.draft = p.draft || (last && last.role === "user" ? last.text : "");
     save(); draw(); input.focus();
   }
 
@@ -194,7 +219,7 @@
       .then(function (j) {
         if (mine !== run) return; // cleared meanwhile
         busy = false;
-        if (choosing) pick = { q: q, total: j.total, choices: j.choices };
+        if (choosing) pick = { q: q, total: j.total, choices: j.choices.map(function (c) { if (c.heading) c.title = headline(c.heading); return c; }) };
         else st.msgs.push({ role: "assistant", text: j.answer });
         save(); draw();
       })
